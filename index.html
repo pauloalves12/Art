@@ -1,0 +1,2111 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>The Starry Night — Infinite</title>
+<style>
+  :root { color-scheme: dark; }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#070d24; }
+  body { font:400 11px/1.35 ui-sans-serif,-apple-system,"Segoe UI",Roboto,sans-serif;
+         -webkit-font-smoothing:antialiased; letter-spacing:.02em; }
+  canvas { display:block; width:100%; height:100%; touch-action:none; }
+  #boot { position:fixed; inset:0; background:#070d24; display:grid; place-items:center;
+          z-index:50; transition:opacity 1.1s ease .15s; }
+  #boot.gone { opacity:0; pointer-events:none; }
+  #boot i { display:block; width:26px; height:26px; border-radius:50%;
+            border:1px solid rgba(255,216,61,.22); border-top-color:rgba(255,216,61,.85);
+            animation:sp 1.15s linear infinite; }
+  @keyframes sp { to { transform:rotate(360deg); } }
+
+  /* controls: invisible until the pointer nears the bottom edge. no titles, no instructions. */
+  #ui { position:fixed; left:50%; bottom:16px; transform:translate(-50%,14px);
+        display:flex; gap:7px; align-items:center; padding:6px 8px; border-radius:999px;
+        background:rgba(8,14,38,.62); border:1px solid rgba(160,190,255,.14);
+        backdrop-filter:blur(14px) saturate(1.3); -webkit-backdrop-filter:blur(14px) saturate(1.3);
+        box-shadow:0 8px 34px rgba(0,0,0,.5);
+        opacity:0; pointer-events:none; transition:opacity .5s ease, transform .5s cubic-bezier(.2,.8,.3,1);
+        z-index:20; white-space:nowrap; max-width:calc(100vw - 20px); }
+  #ui.show { opacity:1; transform:translate(-50%,0); pointer-events:auto; }
+  #ui.hide { opacity:0 !important; pointer-events:none !important; }
+  .grp { display:flex; align-items:center; gap:4px; padding:0 5px;
+         border-right:1px solid rgba(160,190,255,.11); }
+  .grp:last-child { border-right:0; }
+  #ui button, #ui select {
+        font:inherit; color:rgba(214,228,255,.62); background:transparent; cursor:pointer;
+        border:1px solid transparent; border-radius:999px; padding:3px 8px; transition:.18s; }
+  #ui button:hover, #ui select:hover { color:#fff5cf; background:rgba(255,216,61,.09); }
+  #ui button.on { color:#0a1230; background:linear-gradient(180deg,#ffe27a,#e8a92c);
+                  border-color:rgba(255,240,180,.5); }
+  #ui select { border-color:rgba(160,190,255,.16); padding:3px 4px; }
+  #ui select option { background:#0d1533; color:#d6e4ff; }
+  .dot { width:17px; height:17px; padding:0 !important; border-radius:50%; font-size:9px;
+         display:grid; place-items:center; border:1px solid rgba(160,190,255,.2) !important; }
+  .lbl { color:rgba(170,192,238,.42); font-size:9.5px; text-transform:uppercase;
+         letter-spacing:.12em; padding-right:1px; }
+  input[type=range] { -webkit-appearance:none; appearance:none; width:64px; height:2px;
+        background:rgba(160,190,255,.24); border-radius:2px; outline:none; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:10px; height:10px;
+        border-radius:50%; background:#ffd83d; cursor:pointer; box-shadow:0 0 6px rgba(255,216,61,.6); }
+  input[type=range]::-moz-range-thumb { width:10px; height:10px; border:0; border-radius:50%;
+        background:#ffd83d; cursor:pointer; }
+  #hint { position:fixed; left:50%; bottom:8px; transform:translateX(-50%); z-index:19;
+          width:52px; height:3px; border-radius:3px; background:rgba(180,205,255,.16);
+          opacity:0; transition:opacity .6s ease; pointer-events:none; }
+  #hint.show { opacity:1; }
+  body.photo { cursor:none; }
+</style>
+
+<div id="boot"><i></i></div>
+<div id="hint"></div>
+<div id="ui">
+  <div class="grp" id="gFlow">
+    <button data-flow="0.32">becalmed</button>
+    <button data-flow="1" class="on">Van Gogh</button>
+    <button data-flow="2.35">storm</button>
+  </div>
+  <div class="grp"><span class="lbl">speed</span>
+    <input id="spd" type="range" min="0.25" max="4" step="0.05" value="1"></div>
+  <div class="grp" id="gPre">
+    <button class="dot on" data-pre="0" title="the painting">1</button>
+    <button class="dot" data-pre="1" title="rooftops">2</button>
+    <button class="dot" data-pre="2" title="cypress crown">3</button>
+    <button class="dot" data-pre="3" title="alongside the moon">4</button>
+    <button class="dot" data-pre="4" title="deep sky, looking back">5</button>
+    <button class="dot" data-pre="5" title="heart of the spiral">6</button>
+  </div>
+  <div class="grp"><select id="qual" title="quality">
+    <option value="0">low</option><option value="1">medium</option>
+    <option value="2" selected>high</option><option value="3">ultra</option>
+  </select></div>
+  <div class="grp">
+    <button id="bReset">reset</button>
+    <button id="bPhoto">photo</button>
+  </div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass }     from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass }from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass }     from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass }     from 'three/addons/postprocessing/OutputPass.js';
+
+/* ══════════════════════════════════════════════════════════════════════════
+   0.  SCALARS, RNG, EASING
+   1 world unit ≈ 1 metre.  The anchor camera sits at the origin looking down
+   −Z; the painting's rectangle is a virtual frame D0 metres in front of it.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+const D0 = 100;                    // distance to the virtual painting plane
+const PAINT_ASPECT = 92.1 / 73.7;  // the canvas at MoMA: 73.7 × 92.1 cm
+const H0 = 76.8;                   // painting height in world units at D0
+const W0 = H0 * PAINT_ASPECT;      // …and its width
+const FOV_V = 2 * Math.atan((H0 / 2) / D0) * 180 / Math.PI;  // ≈ 42°
+
+const TAU = Math.PI * 2;
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+const lerp  = (a, b, t) => a + (b - a) * t;
+const sstep = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+const easeIO = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+/* deterministic hash noise on the CPU — used to lay the paint down */
+function h2(x, y) { let n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); }
+function vn2(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  return lerp(lerp(h2(xi, yi), h2(xi + 1, yi), u), lerp(h2(xi, yi + 1), h2(xi + 1, yi + 1), u), v);
+}
+function fbm2(x, y, oct = 4) {
+  let s = 0, a = .5, f = 1;
+  for (let i = 0; i < oct; i++) { s += a * vn2(x * f, y * f); f *= 2.03; a *= .5; }
+  return s;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   1.  THE PALETTE — Arles/Saint-Rémy, June 1889.
+   Ultramarine and cobalt night, chrome yellow and ochre halos, the pale
+   turquoise of the sky rivers, the black-green of the cypress.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+const C = h => new THREE.Color(h);
+const PAL = {
+  nightDeep : C(0x081338), nightBlue : C(0x142a72), ultramar  : C(0x1e3a8f),
+  cobalt    : C(0x2b52b4), cobaltLt  : C(0x4373d0), skyTeal   : C(0x3f8fae),
+  turquoise : C(0x79c9cc), paleMint  : C(0xc3e2da), paleCream : C(0xe8eedd),
+  chrome    : C(0xffd83d), chromeLt  : C(0xfff2a8), ochre     : C(0xe8a92c),
+  amber     : C(0xffb03a), moonCore  : C(0xffe08a),
+  cypDark   : C(0x050f0c), cypMid    : C(0x11301f), cypLt     : C(0x2c5b34),
+  cypWarm   : C(0x4a5a26),
+  hillDeep  : C(0x122a55), hillBlue  : C(0x1d4270), hillTeal  : C(0x2a6474),
+  hillGreen : C(0x2c5545), wheatDark : C(0x394a35), wheatLt   : C(0x6b7442),
+  mtnFar    : C(0x22406e), mtnLt     : C(0x3d6a92),
+  wall      : C(0x25304f), wallLt    : C(0x3a4a6d), roof      : C(0x4a352f),
+  roofLt    : C(0x6d4838), window    : C(0xffcf72), steeple   : C(0x1a2340),
+  smoke     : C(0x5a6e91),
+};
+const FOG = C(0x0c1740);
+
+const _cA = new THREE.Color(), _cB = new THREE.Color();
+function mixc(out, a, b, t) { out.r = a.r + (b.r - a.r) * t; out.g = a.g + (b.g - a.g) * t; out.b = a.b + (b.b - a.b) * t; return out; }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   2.  THE COMPOSITION, IN PAINTING COORDINATES
+   u ∈ [0,1] left→right, v ∈ [0,1] bottom→top over the canvas rectangle.
+   Everything downstream is generated from these numbers, so the first frame
+   is the painting by construction rather than by luck.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* the ridge where the Alpilles cut the sky */
+function hillTop(u) {
+  return 0.300 + 0.052 * Math.sin(u * 2.6 + 0.55)
+               + 0.030 * Math.sin(u * 6.1 + 2.20)
+               + 0.015 * Math.sin(u * 11.3 + 0.90);
+}
+
+/* the flame cypress on the left edge, and its smaller companion */
+const CYP_PROFILE = [
+  [0.00, 0.040], [0.08, 0.062], [0.18, 0.077], [0.30, 0.080], [0.42, 0.072],
+  [0.54, 0.059], [0.66, 0.045], [0.78, 0.031], [0.88, 0.019], [0.95, 0.010], [1.00, 0.003],
+];
+function profileAt(tab, t) {
+  t = clamp(t, 0, 1);
+  for (let i = 0; i < tab.length - 1; i++) {
+    if (t <= tab[i + 1][0]) {
+      const f = (t - tab[i][0]) / (tab[i + 1][0] - tab[i][0]);
+      return lerp(tab[i][1], tab[i + 1][1], f * f * (3 - 2 * f));
+    }
+  }
+  return tab[tab.length - 1][1];
+}
+const CYPRESS = [
+  { u: 0.118, v0: -0.06, v1: 0.975, w: 1.00, depth: 62, sway: 1.00 },
+  { u: 0.238, v0: -0.06, v1: 0.520, w: 0.42, depth: 52, sway: 1.40 },
+];
+function cypressAxisU(c, t) { return c.u + 0.030 * c.w * Math.sin(t * 3.4 + 0.6) + 0.013 * c.w * Math.sin(t * 8.1 + 2.1); }
+function cypressHalfW(c, t) {
+  const lobe = 1 + 0.20 * Math.sin(t * 15.0 + c.u * 30.0) + 0.11 * Math.sin(t * 27.0 + 1.7);
+  return profileAt(CYP_PROFILE, t) * c.w * lobe;
+}
+
+/* the eleven stars, and the burning crescent */
+const STARS = [
+  { u: 0.100, v: 0.782, r: 0.034, i: 1.05, d: 205 },
+  { u: 0.222, v: 0.892, r: 0.030, i: 0.98, d: 240 },
+  { u: 0.048, v: 0.612, r: 0.021, i: 0.78, d: 285 },
+  { u: 0.330, v: 0.922, r: 0.023, i: 0.84, d: 320 },
+  { u: 0.468, v: 0.934, r: 0.020, i: 0.76, d: 355 },
+  { u: 0.638, v: 0.900, r: 0.026, i: 0.92, d: 262 },
+  { u: 0.766, v: 0.786, r: 0.022, i: 0.82, d: 300 },
+  { u: 0.742, v: 0.545, r: 0.049, i: 1.35, d: 158 },   // the morning star
+  { u: 0.938, v: 0.578, r: 0.026, i: 0.90, d: 228 },
+  { u: 0.962, v: 0.392, r: 0.022, i: 0.80, d: 340 },
+  { u: 0.572, v: 0.452, r: 0.019, i: 0.72, d: 372 },
+];
+const MOON = { u: 0.888, v: 0.842, r: 0.066, i: 1.50, d: 268 };
+
+/* the double spiral that commands the centre of the sky */
+const SWIRLS = [
+  { u: 0.437, v: 0.638, d: 182, om:  0.1150, R: 64, tilt:  0.36, arms: 2.2, pitch: 3.4, mass: 1.00 },
+  { u: 0.619, v: 0.671, d: 208, om: -0.0960, R: 56, tilt: -0.30, arms: 2.0, pitch: 3.9, mass: 0.92 },
+  { u: 0.523, v: 0.606, d: 300, om:  0.0300, R: 168, tilt: 0.12, arms: 1.4, pitch: 2.2, mass: 0.55 },
+  { u: 0.300, v: 0.760, d: 250, om:  0.0480, R: 58, tilt: 0.22, arms: 1.8, pitch: 3.0, mass: 0.34 },
+  { u: 0.862, v: 0.740, d: 232, om: -0.0520, R: 54, tilt: -0.18, arms: 1.7, pitch: 3.2, mass: 0.30 },
+  { u: 0.170, v: 0.470, d: 268, om:  0.0360, R: 46, tilt: 0.26, arms: 1.5, pitch: 2.6, mass: 0.22 },
+];
+
+/* ── painting-space → world ray ─────────────────────────────────────────── */
+const _r = new THREE.Vector3();
+function ray(u, v, out) {
+  out = out || new THREE.Vector3();
+  return out.set((u - 0.5) * W0, (v - 0.5) * H0, -D0).normalize();
+}
+function atUV(u, v, dist, out) { return ray(u, v, out).multiplyScalar(dist); }
+/* inverse: where does a world point land on the canvas? */
+function toUV(p, out) {
+  const z = -p.z;
+  if (z <= 0.001) { out.x = -99; out.y = -99; return out; }
+  out.x = 0.5 + (p.x / z) * (D0 / W0);
+  out.y = 0.5 + (p.y / z) * (D0 / H0);
+  return out;
+}
+/* frame dimensions at a given depth */
+const frameH = d => H0 * d / D0;
+
+/* ══════════════════════════════════════════════════════════════════════════
+   3.  THE PAINTED FIELD — colour, light and glow at any point of the canvas
+   ══════════════════════════════════════════════════════════════════════════ */
+
+const _sc = new THREE.Color();
+const FIELD = { c: _sc, glow: 0, light: 0, star: 0 };
+
+function skyFieldAt(u, v) {
+  /* base: ultramarine deepening toward the top of the canvas.  This is the
+     note the whole picture is tuned against — nothing may wash it out.     */
+  mixc(_sc, PAL.ultramar, PAL.nightBlue, 0.50);
+  mixc(_sc, _sc, PAL.nightDeep, sstep(0.30, 1.10, v) * 0.60);
+
+  /* the spirals lay pale arms over it */
+  let light = 0;
+  for (let i = 0; i < SWIRLS.length; i++) {
+    const s = SWIRLS[i];
+    const rP = s.R / frameH(s.d);
+    const du = (u - s.u) * PAINT_ASPECT, dv = v - s.v;
+    const r = Math.hypot(du, dv) + 1e-4;
+    const w = Math.exp(-Math.pow(r / rP, 1.7));
+    if (w < 0.006) continue;
+    const th = Math.atan2(dv, du);
+    const a = Math.sin(s.arms * th - s.pitch * Math.log(r / rP + 0.14) + s.u * 7.0);
+    light += w * s.mass * (0.06 + 0.94 * sstep(-0.10, 0.92, a));
+  }
+  /* the sky rivers: a long horizontal weave between the stars */
+  const riv = 0.5 + 0.5 * Math.sin(v * 20.0 + Math.sin(u * 4.3 + 0.7) * 2.2 + Math.cos(v * 6.4) * 0.9);
+  const rivMask = sstep(0.30, 0.44, v) * (0.42 + 0.58 * sstep(0.60, 0.99, v));
+  light += 0.34 * rivMask * Math.pow(riv, 3.0);
+  /* the fine ribbing the loaded brush leaves even in the open night */
+  const weave = 0.5 + 0.5 * Math.sin(v * 47.0 + Math.sin(u * 7.4 + 1.1) * 3.1 + Math.cos(v * 11.0) * 1.2);
+  light += 0.20 * Math.pow(weave, 2.6);
+  light += (fbm2(u * 12.0, v * 16.0, 3) - 0.5) * 0.26;
+  light = clamp(light, 0, 1.30);
+
+  mixc(_sc, _sc, PAL.cobalt,   sstep(0.18, 0.70, light) * 0.92);
+  mixc(_sc, _sc, PAL.cobaltLt, sstep(0.54, 0.94, light) * 0.72);
+  mixc(_sc, _sc, PAL.skyTeal,  sstep(0.74, 1.06, light) * 0.66);
+  mixc(_sc, _sc, PAL.turquoise,sstep(0.94, 1.24, light) * 0.70);
+
+  /* stars: chrome-yellow cores in tight ochre haloes.  Kept small on purpose —
+     a wide halo turns the whole canvas to generic warm haze.               */
+  let glow = 0.008 + 0.035 * sstep(0.70, 1.20, light), starAmt = 0;
+  for (let i = 0; i < STARS.length; i++) {
+    const st = STARS[i];
+    const dr = Math.hypot((u - st.u) * PAINT_ASPECT, v - st.v) / st.r;
+    if (dr > 3.1) continue;
+    const core = Math.exp(-dr * dr * 2.3);
+    const ring = 0.5 + 0.5 * Math.cos(dr * 2.9 - 0.5);
+    const halo = Math.exp(-dr * 1.25) * ring;
+    const amt = clamp(st.i * (core * 1.30 + halo * 0.58), 0, 1.6);
+    if (amt < 0.004) continue;
+    mixc(_sc, _sc, PAL.ochre,    clamp(amt * 0.90, 0, 1));
+    mixc(_sc, _sc, PAL.chrome,   clamp(amt * 0.78 - 0.12, 0, 1));
+    mixc(_sc, _sc, PAL.chromeLt, clamp(core * st.i * 1.05, 0, 1));
+    glow += amt * 0.30 + core * st.i * 0.70;
+    starAmt = Math.max(starAmt, amt);
+  }
+  /* the crescent moon, burning orange in the upper right */
+  {
+    const dx = (u - MOON.u) * PAINT_ASPECT / MOON.r, dy = (v - MOON.v) / MOON.r;
+    const d1 = Math.hypot(dx, dy);
+    const d2 = Math.hypot(dx + 0.46, dy + 0.09) / 0.86;
+    /* the halo belongs OUTSIDE the disc — let it bleed inward and it fills
+       the crescent's own bite with ochre and the shape disappears */
+    if (d1 > 1.0) {
+      const ring = 0.5 + 0.5 * Math.cos((d1 - 1.0) * 3.0 + 0.5);
+      const halo = Math.exp(-(d1 - 1.0) * 1.30) * ring * MOON.i * 0.55;
+      mixc(_sc, _sc, PAL.ochre, clamp(halo * 0.9, 0, 1));
+      mixc(_sc, _sc, PAL.chrome, clamp(halo * 0.5, 0, 1));
+      glow += halo * 0.38;
+    } else if (d2 < 1.0) {
+      /* inside the bite the night keeps its own colour, only warmed a little */
+      mixc(_sc, _sc, PAL.cobalt, 0.30);
+      mixc(_sc, _sc, PAL.ochre, 0.07);
+      glow += 0.05;
+    }
+    if (d1 < 1.0 && d2 > 1.0) {
+      const edge = clamp(Math.min(1 - d1, d2 - 1) * 4.0, 0, 1);
+      mixc(_sc, _sc, PAL.amber, 0.62 + 0.34 * edge);
+      mixc(_sc, _sc, PAL.moonCore, 0.48 * edge);
+      glow += 0.60 + 0.75 * edge;
+      starAmt = Math.max(starAmt, 1.2);
+    }
+  }
+  FIELD.glow = glow; FIELD.light = light; FIELD.star = starAmt;
+  return FIELD;
+}
+
+/* the earth's colour: hills, wheat, distant mountains */
+function earthFieldAt(u, s) {
+  const far = sstep(0.50, 1.02, s);            // 0 near the viewer → 1 at the ridge
+  const mot = fbm2(u * 9.0 + 30.0, s * 22.0, 4);
+  /* the foreground is wheat and dark olive; everything beyond it rolls away
+     into the blue-greens Van Gogh used for the whole valley */
+  mixc(_sc, PAL.wheatDark, PAL.hillGreen, sstep(0.04, 0.30, s));
+  mixc(_sc, _sc, PAL.hillTeal, sstep(0.16, 0.55, s) * 0.62);
+  mixc(_sc, _sc, PAL.hillBlue, sstep(0.34, 0.82, s) * 0.85);
+  mixc(_sc, _sc, PAL.hillDeep, far * 0.42);
+  mixc(_sc, _sc, PAL.mtnFar, sstep(0.84, 1.02, s) * 0.68);
+  /* long ridges of ploughed light rolling across the slopes */
+  const ridge = 0.5 + 0.5 * Math.sin(s * 27.0 + Math.sin(u * 3.4) * 3.4 + mot * 2.2);
+  const band  = 0.5 + 0.5 * Math.sin(s * 62.0 + Math.sin(u * 7.1) * 2.2 + mot * 4.0);
+  mixc(_sc, _sc, PAL.hillTeal, Math.pow(ridge, 2.4) * (0.26 + 0.24 * (1 - far)));
+  mixc(_sc, _sc, PAL.mtnLt, Math.pow(band, 3.0) * (0.13 + 0.26 * far));
+  mixc(_sc, _sc, PAL.wheatLt, Math.pow(band, 3.6) * (1 - far) * 0.28);
+  mixc(_sc, _sc, PAL.hillGreen, Math.pow(1 - ridge, 2.4) * 0.34 * (1 - far));
+  mixc(_sc, _sc, PAL.nightDeep, 0.16 + 0.14 * far);
+  _sc.multiplyScalar(0.52 + 0.42 * mot);
+  return _sc;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   4.  THE STROKE SHADER
+   One programme, several personalities.  Every stroke is a tapered ribbon
+   with a raised spine — real geometry, lit as thick oil paint, carried
+   through a flow field that is integrated analytically so the composition
+   is an equilibrium rather than a decay.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+const GLSL_COMMON = /* glsl */`
+#define PI 3.14159265359
+float hs2(vec2 p){ vec3 q = fract(vec3(p.xyx)*0.1031); q += dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+  return mix(mix(hs2(i),hs2(i+vec2(1.,0.)),f.x), mix(hs2(i+vec2(0.,1.)),hs2(i+vec2(1.,1.)),f.x), f.y); }
+float fbm(vec2 p){ float s=0.0,a=0.5; for(int i=0;i<4;i++){ s+=a*vn(p); p*=2.03; a*=0.5; } return s; }
+float taperFn(float u){ u=clamp(u,0.0,1.0); return pow(sin(PI*u)+1e-4,0.32)*(0.80+0.30*(1.0-u)); }
+vec3 rotA(vec3 p, vec3 c, vec3 ax, float ang){
+  vec3 d=p-c; float ca=cos(ang), sa=sin(ang);
+  return c + d*ca + cross(ax,d)*sa + ax*dot(ax,d)*(1.0-ca);
+}
+`;
+
+const STROKE_VS = /* glsl */`
+${GLSL_COMMON}
+attribute vec2 aRib;
+attribute vec3 iPos;
+attribute vec3 iDir;
+attribute vec3 iUp;
+attribute vec3 iCol;
+attribute vec4 iA;   // length, width, seed, glow
+attribute vec4 iB;   // life phase, curl, packed vortex pair, extra
+
+uniform float uTime, uFlowT, uFlow, uLife, uFar, uBill, uSize, uWig, uGlowMul, uFogD;
+uniform float uStream, uSway, uPx;
+uniform vec3  uCam, uFogCol, uRiver;
+uniform vec4  uVC[NV];   // vortex centre.xyz, angular speed
+uniform vec4  uVA[NV];   // vortex axis.xyz, core radius
+#ifdef DEEP
+uniform vec3 uOff; uniform mat3 uRot; uniform float uScale, uHue;
+#endif
+
+varying vec2  vRib;
+varying vec3  vCol, vN, vBx, vWP;
+varying float vSeed, vGlow, vFog, vTint, vDet;
+
+/* A vortex turns as a rigid body through its core and shears only at its
+   rim.  That is the whole trick: a rigid rotation is an exact symmetry of
+   the density, so the spiral can turn for ever without winding itself flat.
+   The composition is not maintained — it is conserved.                     */
+vec3 vortex(vec3 p, int i, float ang){
+  vec4 C = uVC[i], A = uVA[i];
+  vec3 d  = p - C.xyz;
+  vec3 dp = d - A.xyz*dot(A.xyz,d);
+  float f = smoothstep(3.2, 1.6, length(dp)/A.w);
+  if (f <= 0.0) return p;
+  return rotA(p, C.xyz, A.xyz, C.w*f*ang);
+}
+vec3 advect(vec3 h, float tau, int i0, int i1, float seed){
+  /* uFlowT is a single clock shared by every stroke — coherent, so the
+     great turn of the sky never smears; tau is this stroke's own age and
+     only ever nudges it a little way along the arm it already lies on.  */
+  float ang = uFlowT + tau*uStream*uFlow;
+  vec3 p = vortex(h, i0, ang);
+  p = vortex(p, i1, ang);
+
+  /* the sky rivers: a long travelling swell, coherent across the canvas */
+  float t = uFlowT;
+  vec3 sway = vec3(
+      sin(t*0.052 + h.y*0.0102 + h.z*0.0061),
+      sin(t*0.041 + h.x*0.0088 - h.z*0.0071)*0.55,
+      sin(t*0.047 + h.x*0.0079 + h.y*0.0113)*0.62);
+  sway += uRiver * sin(t*0.031 + dot(h, uRiver)*0.0035);
+  p += sway * uSway;
+
+  /* and the churn each individual load of paint makes on its own */
+  float ph = seed*43.0;
+  vec3 w = vec3(sin(h.y*0.033+ph), sin(h.z*0.029+ph*1.7), sin(h.x*0.037+ph*0.9));
+  p += w * (uWig * uFlow * sin(tau*0.30 + ph));
+  return p;
+}
+
+void main(){
+  float seed = iA.z;
+  float len = iA.x*uSize, wid = iA.y*uSize;
+  float grow = 1.0;
+  vec3 p, T, upv;
+
+#if defined(KIND_SKY)
+  float lf  = iB.w > 0.001 ? iB.w : 1.0;
+  float s   = fract(uTime/(uLife*lf) + iB.x);
+  grow      = smoothstep(0.0,0.07,s)*smoothstep(1.0,0.90,s);
+  float tau = s*uLife*lf;
+  int i0 = int(mod(iB.z,32.0));
+  int i1 = int(floor(iB.z*0.03125));
+  vec3 pa = advect(iPos, tau, i0, i1, seed);
+  vec3 pb = advect(iPos + iDir*len, tau, i0, i1, seed);
+  vec3 dv = pb - pa; float L = length(dv);
+  T   = L > 1e-5 ? dv/L : iDir;
+  len = clamp(L, len*0.55, len*2.1);
+  p   = pa; upv = iUp;
+  #ifdef DEEP
+    p = uOff + uRot*(p*uScale);  T = uRot*T;  upv = uRot*upv;
+    len *= uScale; wid *= uScale;
+  #endif
+#endif
+
+#ifdef KIND_EARTH
+  p = iPos; T = iDir; upv = iUp;
+  float w1 = fbm(p.xz*0.0040 + vec2(uTime*0.020,-uTime*0.012));
+  float w2 = fbm(p.xz*0.0135 - vec2(uTime*0.052, uTime*0.030));
+  float ang = ((w1-0.5)*1.30 + (w2-0.5)*0.55)*uFlow;
+  T = normalize(rotA(T, vec3(0.0), upv, ang));
+  p += upv*(sin(uTime*0.75 + seed*30.0)*0.07*len) + T*((w2-0.5)*0.55*len);
+#endif
+
+#ifdef KIND_CYPRESS
+  p = iPos; T = iDir; upv = iUp;
+  float hgt = iB.w;
+  float amp = pow(hgt,2.05) * 3.6 * uFlow;
+  float t2  = uTime*0.40 + seed*24.0;
+  vec3 lick = vec3(sin(t2) + 0.46*sin(t2*2.31+1.1), 0.28*sin(t2*1.7+2.0), 0.78*cos(t2*0.87+0.6));
+  p += lick*amp;
+  T = normalize(T + lick*0.20*pow(hgt,1.4));
+#endif
+
+#ifdef KIND_SMOKE
+  float s   = fract(uTime/uLife + iB.x);
+  grow      = smoothstep(0.0,0.12,s)*smoothstep(1.0,0.45,s);
+  float tau = s*uLife;
+  float rise = tau*iB.w*uFlow;
+  p = iPos; p.y += rise;
+  float cw = fbm(vec2(iPos.x*0.05 + tau*0.10, iPos.z*0.05));
+  p.x += sin(tau*0.55 + seed*40.0)*rise*0.36 + (cw-0.5)*rise*0.55;
+  p.z += cos(tau*0.43 + seed*22.0)*rise*0.28;
+  T = normalize(vec3(sin(tau*0.55+seed*40.0)*0.55, 1.0, cos(tau*0.43+seed*22.0)*0.45));
+  upv = iUp;
+  len *= 1.0 + rise*0.030;  wid *= 1.0 + rise*0.055;
+  grow *= 1.0/(1.0 + rise*0.012);
+#endif
+
+  vec3 toCam = uCam - p;
+  float dist = length(toCam);
+  if (dist > uFar || grow <= 0.0008) { gl_Position = vec4(2.0,2.0,2.0,1.0); return; }
+  vec3 V = toCam/max(dist,1e-4);
+
+  /* partial billboarding — strokes keep a real 3-D plane but never vanish edge-on */
+  vec3 Nref = normalize(mix(upv, V, uBill));
+  vec3 B = cross(T, Nref);
+  float bl = length(B);
+  B = bl < 1e-4 ? normalize(cross(T, V + vec3(0.013,0.027,0.041))) : B/bl;
+  vec3 N = normalize(cross(B, T));
+  if (dot(N,V) < 0.0) { N = -N; B = -B; }
+
+  float u = aRib.x;
+#ifdef SPRITE
+  float ta = 1.0;
+#else
+  float ta = taperFn(u);
+#endif
+  float lenN = len*grow, widN = wid*grow;
+  vec3 mid = p + T*(lenN*u) + B*(iB.y*sin(u*PI)*lenN*0.42);
+  float hw    = widN*ta;
+  float ridge = hw*0.62*(1.0 - aRib.y*aRib.y);
+  vec3 wp = mid + B*(aRib.y*hw) + N*ridge;
+
+  /* detail is dealt out by how much canvas this stroke is actually covering,
+     so a trowel filling the screen shows its bristle grooves and torn edge
+     while the same stroke a mile off stays clean and unaliased */
+  vDet  = smoothstep(26.0, 150.0, (lenN/max(dist,1e-3))*uPx);
+  vRib  = vec2(u, aRib.y);
+  vN    = normalize(N + B*(1.24*aRib.y));
+  vBx   = B;
+  vWP   = wp;
+  vSeed = seed;
+  vTint = iB.y;
+  vGlow = iA.w*uGlowMul;
+
+  vec3 col = iCol;
+#ifdef DEEP
+  col = mix(col*vec3(0.82,0.95,1.20), col*vec3(1.14,1.02,0.80), uHue*0.5+0.5);
+#endif
+#ifdef KIND_EARTH
+  float shade = fbm(wp.xz*0.0030 + vec2(uTime*0.010, uTime*0.0062));
+  col *= 0.72 + 0.58*shade;                                  /* cloud shadows crossing the hills */
+  vGlow *= 0.70 + 0.24*sin(uTime*2.4 + seed*41.0)
+                + 0.14*sin(uTime*7.3 + seed*13.0)
+                + 0.22*fbm(vec2(uTime*1.30, seed*17.0));     /* lamplight flicker */
+#endif
+  vCol = col;
+
+  float fd = dist*uFogD;
+  vFog = 1.0 - exp(-fd*fd);
+  gl_Position = projectionMatrix * viewMatrix * vec4(wp,1.0);
+}
+`;
+
+const STROKE_FS = /* glsl */`
+${GLSL_COMMON}
+uniform vec3  uCam, uFogCol, uKeyDir, uKeyCol, uFillCol;
+uniform float uTime;
+varying vec2  vRib;
+varying vec3  vCol, vN, vBx, vWP;
+varying float vSeed, vGlow, vFog, vTint, vDet;
+
+void main(){
+  float u = vRib.x;
+  float det = vDet;
+#ifdef SPRITE
+  float tf = taperFn(u);
+  float wn = vRib.y/max(tf,0.02);
+#else
+  float wn = vRib.y;
+#endif
+  float aw = abs(wn);
+
+  /* torn, loaded edges — the brush ran out of paint unevenly */
+  float tear = vn(vec2(u*9.0 + vSeed*57.0, vSeed*31.0));
+  tear = mix(tear, 0.52*tear + 0.48*vn(vec2(u*51.0 + vSeed*13.0, vSeed*71.0)), det);
+  float lim  = 1.0 - 0.22*tear;
+  float cov  = smoothstep(lim, lim - mix(0.34, 0.05, det), aw);
+  cov *= smoothstep(0.0,0.055,u)*smoothstep(1.0,0.925,u);
+  if (cov < 0.02) discard;
+
+  /* bristle grooves ploughed the length of the stroke */
+  float gs  = vSeed*97.0;
+  float grv = 0.56*sin(wn*9.0 + gs) + 0.28*sin(wn*21.0 + gs*1.7);
+  grv += det*(0.38*sin(wn*47.0 + gs*2.3 + u*3.0) + 0.24*sin(wn*97.0 + gs*3.1));
+  grv *= 0.62 + 0.38*fbm(vec2(u*5.0 + det*u*9.0, vSeed*23.0));
+  vec3 nrm = normalize(vN + vBx*(grv*(0.44 + 0.55*det)));
+
+  vec3 V = normalize(uCam - vWP);
+  vec3 L = uKeyDir;
+
+  /* matte body, marbled — two pigments never fully mixed on the knife */
+  float mrb = fbm(vec2(u*3.3 + vSeed*11.0, wn*1.7 + vSeed*7.0));
+  mrb = mix(mrb, 0.58*mrb + 0.42*fbm(vec2(u*19.0 + vSeed*5.0, wn*11.0)), det);
+  vec3 warm = vCol*vec3(1.18,1.06,0.78);
+  vec3 cool = vCol*vec3(0.80,0.92,1.18);
+  vec3 base = mix(cool, warm, clamp(mrb*1.4 - 0.18 + vTint*0.40, 0.0, 1.0));
+  base *= 0.84 + 0.32*mrb;
+  base *= 0.80 + 0.26*(grv*0.5+0.5);
+  /* the tooth of the canvas and the grit of the pigment, close to */
+  base *= 1.0 - det*0.20*vn(vec2(u*190.0 + vSeed*3.0, wn*85.0));
+
+  float wrapd = dot(nrm,L)*0.5 + 0.5;
+  vec3 lit = base*(0.44 + 0.60*wrapd) + base*uFillCol*0.32;
+
+  /* the glint that crawls along the impasto ridge as you move.  Oil paint is
+     only as glossy as it is pale — black-green cypress must stay black-green,
+     so the highlight is bound to the pigment's own value.                    */
+  vec3 H = normalize(L + V);
+  float ridgeM = 1.0 - aw*aw;
+  float sp = pow(max(dot(nrm,H),0.0), 30.0) * (0.15 + 0.65*ridgeM);
+  float lum = dot(base, vec3(0.30,0.59,0.11));
+  lit += uKeyCol*sp*(0.055 + 0.40*lum)*(1.0 + 1.5*det);
+  lit += vCol*pow(1.0 - max(dot(nrm,V),0.0), 3.0)*0.13;
+
+  /* emissive only where Van Gogh used his brightest pigment */
+  lit += vCol*vGlow;
+
+  gl_FragColor = vec4(mix(lit, uFogCol, vFog), cov);
+}
+`;
+
+/* ── ribbon geometries: full, simplified, and oriented sprite ───────────── */
+function ribbonGeometry(cols, rows) {
+  const rib = new Float32Array(cols * rows * 2);
+  let k = 0;
+  for (let j = 0; j < rows; j++)
+    for (let i = 0; i < cols; i++) {
+      rib[k++] = j / (rows - 1);
+      rib[k++] = (i / (cols - 1)) * 2 - 1;
+    }
+  const idx = [];
+  for (let j = 0; j < rows - 1; j++)
+    for (let i = 0; i < cols - 1; i++) {
+      const a = j * cols + i, b = a + 1, c = a + cols, d = c + 1;
+      idx.push(a, c, b, b, c, d);
+    }
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('aRib', new THREE.BufferAttribute(rib, 2));
+  g.setIndex(idx);
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7);
+  return g;
+}
+const LOD = {
+  near: { cols: 3, rows: 8, sprite: false },
+  mid:  { cols: 3, rows: 4, sprite: false },
+  far:  { cols: 2, rows: 2, sprite: true  },
+};
+
+const KEY_DIR = ray(MOON.u, MOON.v);   // toward the moon: the one light in the picture
+const SHARED = {
+  uTime:   { value: 0 },
+  uFlowT:  { value: 0 },          // the coherent clock the whole sky turns on
+  uPx:     { value: 800 },        // pixels per radian, for stroke-scale detail
+  uCam:    { value: new THREE.Vector3() },
+  uFlow:   { value: 1 },
+  uFogCol: { value: FOG.clone() },
+  uKeyDir: { value: KEY_DIR },
+  uKeyCol: { value: new THREE.Color(0xfff0c0) },
+  uFillCol:{ value: new THREE.Color(0x2b52b4) },
+};
+
+function strokeMaterial(opts) {
+  const nv = Math.max(1, opts.vortices ? opts.vortices.length : 1);
+  const defines = { NV: nv };
+  defines['KIND_' + opts.kind] = '';
+  if (opts.sprite) defines.SPRITE = '';
+  if (opts.deep) defines.DEEP = '';
+  const uni = {
+    uTime: SHARED.uTime, uFlowT: SHARED.uFlowT, uCam: SHARED.uCam, uFlow: SHARED.uFlow,
+    uFogCol: SHARED.uFogCol, uKeyDir: SHARED.uKeyDir,
+    uKeyCol: SHARED.uKeyCol, uFillCol: SHARED.uFillCol,
+    uPx:     SHARED.uPx,
+    uStream: { value: opts.stream ?? 0.12 },
+    uSway:   { value: opts.sway  ?? 4.5 },
+    uLife:   { value: opts.life  ?? 34 },
+    uFar:    { value: opts.far   ?? 4200 },
+    uBill:   { value: opts.bill  ?? 0.45 },
+    uSize:   { value: opts.size  ?? 1 },
+    uWig:    { value: opts.wig   ?? 2.2 },
+    uGlowMul:{ value: opts.glow  ?? 1 },
+    uFogD:   { value: opts.fogD  ?? 0.00095 },
+    uRiver:  { value: opts.river ? opts.river.clone() : new THREE.Vector3() },
+    uVC:     { value: opts.vortices ? opts.vortices.map(v => v.C) : [new THREE.Vector4(0, 0, 0, 0)] },
+    uVA:     { value: opts.vortices ? opts.vortices.map(v => v.A) : [new THREE.Vector4(0, 1, 0, 1)] },
+  };
+  if (opts.deep) {
+    uni.uOff = { value: new THREE.Vector3() };
+    uni.uRot = { value: new THREE.Matrix3() };
+    uni.uScale = { value: 1 };
+    uni.uHue = { value: 0 };
+  }
+  const m = new THREE.ShaderMaterial({
+    defines, uniforms: uni, vertexShader: STROKE_VS, fragmentShader: STROKE_FS,
+    side: THREE.DoubleSide,
+  });
+  m.alphaToCoverage = true;
+  return m;
+}
+
+/* ── the buffer every stroke is written into ────────────────────────────── */
+class StrokeBuf {
+  constructor(n) {
+    this.n = n; this.i = 0;
+    this.pos = new Float32Array(n * 3); this.dir = new Float32Array(n * 3);
+    this.up  = new Float32Array(n * 3); this.col = new Float32Array(n * 3);
+    this.A   = new Float32Array(n * 4); this.B   = new Float32Array(n * 4);
+  }
+  push(p, d, up, c, len, wid, seed, glow, phase, curl, vpack, extra) {
+    if (this.i >= this.n) return false;
+    const i = this.i++, i3 = i * 3, i4 = i * 4;
+    this.pos[i3] = p.x; this.pos[i3 + 1] = p.y; this.pos[i3 + 2] = p.z;
+    this.dir[i3] = d.x; this.dir[i3 + 1] = d.y; this.dir[i3 + 2] = d.z;
+    this.up[i3]  = up.x; this.up[i3 + 1] = up.y; this.up[i3 + 2] = up.z;
+    this.col[i3] = c.r; this.col[i3 + 1] = c.g; this.col[i3 + 2] = c.b;
+    this.A[i4] = len; this.A[i4 + 1] = wid; this.A[i4 + 2] = seed; this.A[i4 + 3] = glow;
+    this.B[i4] = phase; this.B[i4 + 1] = curl; this.B[i4 + 2] = vpack; this.B[i4 + 3] = extra;
+    return true;
+  }
+  build(lod) {
+    const n = this.i;
+    if (!n) return null;
+    const g = ribbonGeometry(lod.cols, lod.rows);
+    const sub = (arr, sz) => new THREE.InstancedBufferAttribute(arr.subarray(0, n * sz), sz);
+    g.setAttribute('iPos', sub(this.pos, 3));
+    g.setAttribute('iDir', sub(this.dir, 3));
+    g.setAttribute('iUp',  sub(this.up, 3));
+    g.setAttribute('iCol', sub(this.col, 3));
+    g.setAttribute('iA',   sub(this.A, 4));
+    g.setAttribute('iB',   sub(this.B, 4));
+    g.instanceCount = n;
+    return g;
+  }
+}
+function addMesh(scene, geom, mat, order = 0) {
+  if (!geom) return null;
+  const m = new THREE.Mesh(geom, mat);
+  m.frustumCulled = false; m.renderOrder = order;
+  m.matrixAutoUpdate = false;
+  scene.add(m);
+  return m;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   5.  THE FLOW FIELD OF THE PAINTED SKY
+   Every swirl, every star and the moon is a vortex in a single 3-D field.
+   Their axes lie near the viewing ray, so from the anchor they read as the
+   flat spirals Van Gogh painted — and become real tubes once you move.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+const SKY_VORT = [];
+function makeVortex(u, v, d, om, R, tilt, w) {
+  const c = atUV(u, v, d);
+  const axis = ray(u, v);
+  const perp = new THREE.Vector3(-axis.y, axis.x, 0).normalize();
+  axis.applyAxisAngle(perp, tilt).normalize();
+  const e1 = new THREE.Vector3().crossVectors(axis, new THREE.Vector3(0, 1, 0.06)).normalize();
+  const e2 = new THREE.Vector3().crossVectors(axis, e1).normalize();
+  const V = {
+    c, axis, e1, e2, R, om, w,
+    C: new THREE.Vector4(c.x, c.y, c.z, om),
+    A: new THREE.Vector4(axis.x, axis.y, axis.z, R),
+  };
+  SKY_VORT.push(V);
+  return V;
+}
+SWIRLS.forEach(s => { s.V = makeVortex(s.u, s.v, s.d, s.om, s.R, s.tilt, 1.0 + s.mass * 1.6); });
+STARS.forEach((s, i) => {
+  s.world = atUV(s.u, s.v, s.d);
+  s.wr = s.r * frameH(s.d);
+  s.V = makeVortex(s.u, s.v, s.d, (i % 2 ? -1 : 1) * (0.17 + 0.11 * ((i * 7) % 5) / 5), s.wr * 2.2, 0.18, 3.4);
+});
+MOON.world = atUV(MOON.u, MOON.v, MOON.d);
+MOON.wr = MOON.r * frameH(MOON.d);
+MOON.V = makeVortex(MOON.u, MOON.v, MOON.d, 0.085, MOON.wr * 2.6, -0.20, 3.4);
+
+const SKY_RIVER = new THREE.Vector3(0.62, 0.055, 0.02);
+
+/* how strongly a vortex claims a point.  Weighted so the great swirls own the
+   breadth of the sky and the stars only stir their own immediate weather. */
+function vortInfluence(V, p) {
+  const dx = p.x - V.c.x, dy = p.y - V.c.y, dz = p.z - V.c.z;
+  const dt = dx * V.axis.x + dy * V.axis.y + dz * V.axis.z;
+  const px = dx - dt * V.axis.x, py = dy - dt * V.axis.y, pz = dz - dt * V.axis.z;
+  const r = Math.sqrt(px * px + py * py + pz * pz) / V.R;
+  return V.w * Math.exp(-r * r * 0.42) * (1 - sstep(1.6, 3.2, r));
+}
+const _bv = { a: 0, b: 1, fa: 0 };
+function bestVorts(p) {
+  let b0 = 0, b1 = 1, s0 = -1, s1 = -1;
+  for (let i = 0; i < SKY_VORT.length; i++) {
+    const infl = vortInfluence(SKY_VORT[i], p);
+    if (infl > s0) { s1 = s0; b1 = b0; s0 = infl; b0 = i; }
+    else if (infl > s1) { s1 = infl; b1 = i; }
+  }
+  _bv.a = b0; _bv.b = b1; _bv.fa = s0;
+  return _bv;
+}
+/* the primary is whichever vortex this stroke belongs to; the runner-up rides
+   along so the field stays continuous where two swirls meet */
+function packVorts(primary, sel) {
+  const second = (primary === sel.a) ? sel.b : sel.a;
+  return primary + 32 * second;
+}
+const _fd = new THREE.Vector3();
+function tangentAt(p, vi, out) {
+  const V = SKY_VORT[vi];
+  out.set(p.x - V.c.x, p.y - V.c.y, p.z - V.c.z);
+  out.addScaledVector(V.axis, -out.dot(V.axis));
+  if (out.lengthSq() < 1e-6) out.copy(V.e1);
+  out.crossVectors(V.axis, out).normalize();
+  if (V.om < 0) out.negate();
+  return out;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   6.  THE ANCHORED SKY — the painting itself, laid stroke by stroke
+   ══════════════════════════════════════════════════════════════════════════ */
+
+const _p = new THREE.Vector3(), _d = new THREE.Vector3(), _u = new THREE.Vector3();
+const _w2 = new THREE.Vector3();
+
+/* A coarse map of how light the canvas is at every point.  Strokes are then
+   dealt out against it, so where the paint is pale there are more strokes and
+   where it is deep ultramarine there are fewer.  Without this the density
+   arms and the colour arms fall in different places and the great spiral
+   cancels itself into mush. */
+const DNU = 384, DNV = 320, DU0 = -0.45, DU1 = 1.45, DV0 = 0.05, DV1 = 1.42;
+let DENS = null;
+function buildDensity() {
+  DENS = new Float32Array(DNU * DNV);
+  for (let j = 0; j < DNV; j++) {
+    const v = DV0 + (j / (DNV - 1)) * (DV1 - DV0);
+    for (let i = 0; i < DNU; i++) {
+      const u = DU0 + (i / (DNU - 1)) * (DU1 - DU0);
+      DENS[j * DNU + i] = skyFieldAt(u, v).light;
+    }
+  }
+}
+function lightAt(u, v) {
+  const fi = (u - DU0) / (DU1 - DU0) * (DNU - 1), fj = (v - DV0) / (DV1 - DV0) * (DNV - 1);
+  if (!(fi >= 0 && fj >= 0 && fi <= DNU - 1 && fj <= DNV - 1)) return 0.45;
+  const i = fi | 0, j = fj | 0, a = fi - i, b = fj - j;
+  const i1 = Math.min(i + 1, DNU - 1), j1 = Math.min(j + 1, DNV - 1);
+  return lerp(lerp(DENS[j * DNU + i], DENS[j * DNU + i1], a),
+              lerp(DENS[j1 * DNU + i], DENS[j1 * DNU + i1], a), b);
+}
+const _uv = { x: 0, y: 0 };
+const _col = new THREE.Color();
+
+function buildSky(group, n) {
+  const rnd = mulberry32(18890618);
+  if (!DENS) buildDensity();
+  const bufs = {
+    near: new StrokeBuf(Math.ceil(n * 0.15)),
+    mid:  new StrokeBuf(Math.ceil(n * 0.33)),
+    far:  new StrokeBuf(Math.ceil(n * 0.64)),
+  };
+  const route = d => d < 168 ? bufs.near : d < 305 ? bufs.mid : bufs.far;
+
+  const swirlW = []; let tot = 0;
+  SWIRLS.forEach(s => { tot += s.mass; swirlW.push(tot); });
+
+  let placed = 0;
+  for (let guard = 0; placed < n && guard < n * 6; guard++) {
+    const roll = rnd();
+    let ok = false, glowBoost = 0, upSrc = null, vi = -1, curl = (rnd() - 0.5) * 0.55, life = 1;
+    let ring = 0;
+
+    if (roll < 0.56) {
+      /* ── paint along the arms of a spiral ───────────────────────────── */
+      const pick = rnd() * tot;
+      let si = 0; while (si < swirlW.length - 1 && swirlW[si] < pick) si++;
+      const S = SWIRLS[si], V = S.V;
+      const arm = Math.floor(rnd() * Math.max(1, Math.round(S.arms)));
+      const t = Math.pow(rnd(), 0.72);
+      const th = arm * TAU / Math.max(1, Math.round(S.arms)) + t * TAU * 1.45
+               + (rnd() - 0.5) * 0.85 + S.u * 7.0 / Math.max(S.pitch, .1);
+      const r = V.R * (0.10 + 1.30 * t) * (1 + (rnd() - 0.5) * 0.42);
+      const h = ((rnd() + rnd() + rnd()) / 1.5 - 1) * V.R * 0.55;
+      _p.copy(V.c).addScaledVector(V.e1, Math.cos(th) * r)
+                  .addScaledVector(V.e2, Math.sin(th) * r)
+                  .addScaledVector(V.axis, h);
+      upSrc = V.axis; vi = SKY_VORT.indexOf(V); ok = true;
+      curl += (V.om > 0 ? 0.22 : -0.22);
+    } else if (roll < 0.638) {
+      /* ── concentric haloes wrapped round the stars and the moon ─────── */
+      const body = rnd() < 0.16 ? MOON : STARS[(rnd() * STARS.length) | 0];
+      const V = body.V;
+      ring = 1 + Math.floor(rnd() * 4);
+      const rad = body.wr * (1.55 + ring * 0.55) * (1 + (rnd() - 0.5) * 0.075);
+      const th = rnd() * TAU;
+      const h = (rnd() - 0.5) * body.wr * 0.85;
+      _p.copy(V.c).addScaledVector(V.e1, Math.cos(th) * rad)
+                  .addScaledVector(V.e2, Math.sin(th) * rad)
+                  .addScaledVector(V.axis, h);
+      upSrc = V.axis; vi = SKY_VORT.indexOf(V); ok = true;
+      glowBoost = 0.42 / ring; curl = (V.om > 0 ? 0.40 : -0.40);
+    } else if (roll < 0.656) {
+      /* ── flecks of chrome yellow shed into the dark ─────────────────── */
+      const body = rnd() < 0.18 ? MOON : STARS[(rnd() * STARS.length) | 0];
+      const V = body.V;
+      const rad = body.wr * (1.75 + Math.pow(rnd(), 0.7) * 2.2);
+      const th = rnd() * TAU, h = (rnd() - 0.5) * body.wr * 1.6;
+      _p.copy(V.c).addScaledVector(V.e1, Math.cos(th) * rad)
+                  .addScaledVector(V.e2, Math.sin(th) * rad)
+                  .addScaledVector(V.axis, h);
+      upSrc = V.axis; vi = SKY_VORT.indexOf(V); ok = true;
+      glowBoost = 0.22; life = 0.45;
+    } else {
+      /* ── the open weave of the night between them ───────────────────── */
+      const uu = -0.36 + rnd() * 1.72;
+      const vv = hillTop(uu) - 0.03 + rnd() * (1.35 - hillTop(uu));
+      const dep = 88 + Math.pow(rnd(), 0.85) * 440;
+      atUV(uu, vv, dep, _p);
+      ok = true;
+    }
+    if (!ok) continue;
+
+    toUV(_p, _uv);
+    if (_uv.x < -0.55 || _uv.x > 1.55 || _uv.y > 1.70) continue;
+    if (_uv.y < hillTop(_uv.x) - 0.035) continue;
+    const dist = _p.length();
+    if (dist < 55 || dist > 760) continue;
+
+    /* deal the stroke against the painted light: this is what makes the
+       spiral a spiral rather than a uniformly speckled disc */
+    const li = lightAt(_uv.x, _uv.y);
+    if (!ring && glowBoost === 0 && rnd() > 0.16 + 0.84 * sstep(0.06, 0.92, li)) continue;
+    placed++;
+
+    const sel = bestVorts(_p);
+    if (vi < 0) vi = sel.a;
+    const vpack = packVorts(vi, sel);
+
+    /* direction: tangent to its own vortex where the vortex has any grip, and
+       the long horizontal weave of the sky rivers everywhere else */
+    tangentAt(_p, vi, _d);
+    const grip = 1 - sstep(1.6, 3.2, _p.distanceTo(SKY_VORT[vi].c) / SKY_VORT[vi].R);
+    _w2.set(1, 0.20 * Math.sin(_uv.x * 6.2 + _uv.y * 3.4), 0).normalize();
+    _d.lerp(_w2, (1 - grip) * 0.80);
+    _d.x += SKY_RIVER.x * 0.34; _d.y += SKY_RIVER.y * 0.34;
+    _d.normalize();
+    if (!upSrc) { _u.copy(_p).normalize(); } else { _u.copy(upSrc); }
+
+    const F = skyFieldAt(_uv.x, _uv.y);
+    _col.copy(F.c);
+    /* concentric haloes carry their own pigment outward, chrome fading to
+       ochre and then to the green-blue of the night */
+    if (ring) {
+      const q = rnd();
+      if      (ring === 1) mixc(_col, PAL.chromeLt, PAL.chrome, q);
+      else if (ring === 2) mixc(_col, PAL.chrome,   PAL.ochre,  q);
+      else if (ring === 3) mixc(_col, PAL.ochre,    PAL.skyTeal, q * 0.75);
+      else                 mixc(_col, PAL.skyTeal,  _col,       0.35 + q * 0.45);
+      glowBoost += 0.62 / ring;
+    }
+    const j = 0.86 + rnd() * 0.30;
+    _col.r *= j; _col.g *= j; _col.b *= j;
+
+    const fh = frameH(dist);
+    let len = fh * (0.017 + 0.023 * Math.pow(rnd(), 1.4));
+    if (ring) len *= 0.52;
+    const wid = len * (ring ? 0.30 + 0.16 * rnd() : 0.19 + 0.17 * rnd());
+    const glow = clamp(F.glow * (0.65 + 0.7 * rnd()) + glowBoost, 0, 2.4);
+
+    route(dist).push(_p, _d, _u, _col, len, wid, rnd(), glow,
+                     rnd(), curl, vpack, life);
+  }
+
+  /* ── the crescent itself, and the chrome hearts of the stars ─────────── */
+  const crescent = new StrokeBuf(Math.ceil(n * 0.055) + 4000);
+  {
+    const V = MOON.V, R = MOON.wr;
+    const want = Math.ceil(n * 0.022) + 1500;
+    for (let k = 0, guard = 0; k < want && guard < want * 12; guard++) {
+      const x = (rnd() * 2 - 1) * 1.02, y = (rnd() * 2 - 1) * 1.02;
+      const d1 = Math.hypot(x, y);
+      const d2 = Math.hypot(x + 0.46, y + 0.09) / 0.86;
+      if (d1 > 1.0 || d2 < 1.0) continue;
+      k++;
+      const edge = clamp(Math.min(1 - d1, d2 - 1) * 4.0, 0, 1);
+      _p.copy(V.c).addScaledVector(V.e1, x * R).addScaledVector(V.e2, y * R)
+                  .addScaledVector(V.axis, (rnd() - 0.5) * R * 0.30);
+      /* strokes run around the arc of the crescent, as Van Gogh laid them */
+      const th = Math.atan2(y, x);
+      _d.copy(V.e1).multiplyScalar(-Math.sin(th)).addScaledVector(V.e2, Math.cos(th)).normalize();
+      _u.copy(V.axis);
+      mixc(_col, PAL.amber, PAL.moonCore, 0.25 + 0.55 * edge * rnd());
+      mixc(_col, _col, PAL.chromeLt, Math.pow(edge, 1.8) * 0.45 * rnd());
+      const len = R * (0.16 + 0.16 * rnd()), wid = len * (0.26 + 0.18 * rnd());
+      crescent.push(_p, _d, _u, _col, len, wid, rnd(),
+                    1.15 + 0.85 * edge, rnd(), (rnd() - 0.5) * 0.5,
+                    packVorts(SKY_VORT.indexOf(V), bestVorts(_p)), 1);
+    }
+  }
+  for (let si = 0; si < STARS.length; si++) {
+    const st = STARS[si], V = st.V;
+    const want = Math.ceil((n * 0.0022) * st.i) + 60;
+    for (let k = 0; k < want; k++) {
+      const th = rnd() * TAU, rr = st.wr * Math.pow(rnd(), 0.55) * 1.05;
+      _p.copy(V.c).addScaledVector(V.e1, Math.cos(th) * rr).addScaledVector(V.e2, Math.sin(th) * rr)
+                  .addScaledVector(V.axis, (rnd() - 0.5) * st.wr * 0.4);
+      _d.copy(V.e1).multiplyScalar(-Math.sin(th)).addScaledVector(V.e2, Math.cos(th)).normalize();
+      _u.copy(V.axis);
+      const f = rr / st.wr;
+      mixc(_col, PAL.chromeLt, PAL.chrome, f * 0.8);
+      mixc(_col, _col, PAL.ochre, Math.pow(f, 2.0) * 0.7);
+      const len = st.wr * (0.34 + 0.26 * rnd()), wid = len * (0.28 + 0.20 * rnd());
+      crescent.push(_p, _d, _u, _col, len, wid, rnd(),
+                    1.9 * st.i * (1 - f * 0.45), rnd(), (rnd() - 0.5) * 0.6,
+                    packVorts(SKY_VORT.indexOf(V), bestVorts(_p)), 1);
+    }
+  }
+
+  const opts = { kind: 'SKY', vortices: SKY_VORT, life: 27, wig: 2.2, bill: 0.45,
+                 river: SKY_RIVER, far: 2000, fogD: 0.00088, stream: 0.13, sway: 4.6 };
+  addMesh(group, bufs.near.build(LOD.near), strokeMaterial({ ...opts }), 1);
+  addMesh(group, bufs.mid.build(LOD.mid),   strokeMaterial({ ...opts }), 1);
+  addMesh(group, bufs.far.build(LOD.far),   strokeMaterial({ ...opts, sprite: true }), 1);
+  addMesh(group, crescent.build(LOD.near),  strokeMaterial({ ...opts, wig: 1.1, sway: 2.4 }), 2);
+  return bufs.near.i + bufs.mid.i + bufs.far.i + crescent.i;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   7.  THE DEEP — nested shells of painted cosmos, streaming forever
+   ══════════════════════════════════════════════════════════════════════════ */
+
+const DEEP_R = 320;
+function deepColor(light, warm, out) {
+  mixc(out, PAL.nightDeep, PAL.ultramar, 0.55);
+  mixc(out, out, PAL.cobalt,    sstep(0.05, 0.50, light));
+  mixc(out, out, PAL.cobaltLt,  sstep(0.35, 0.76, light) * 0.90);
+  mixc(out, out, PAL.skyTeal,   sstep(0.55, 0.96, light) * 0.80);
+  mixc(out, out, PAL.turquoise, sstep(0.80, 1.16, light) * 0.75);
+  mixc(out, out, PAL.paleMint,  sstep(1.05, 1.30, light) * 0.55);
+  if (warm > 0) {
+    mixc(out, out, PAL.ochre,    clamp(warm * 0.85, 0, 1));
+    mixc(out, out, PAL.chrome,   clamp(warm * 0.62 - 0.08, 0, 1));
+    mixc(out, out, PAL.chromeLt, clamp(warm - 0.58, 0, 1));
+  }
+  return out;
+}
+
+function buildArchetype(seed, n) {
+  const rnd = mulberry32(seed);
+  const V = [];
+  const mk = (c, ax, om, R, w) => {
+    const axis = ax.clone().normalize();
+    const e1 = new THREE.Vector3().crossVectors(axis, Math.abs(axis.y) > .9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0)).normalize();
+    const e2 = new THREE.Vector3().crossVectors(axis, e1).normalize();
+    const o = { c, axis, e1, e2, R, om, w, C: new THREE.Vector4(c.x, c.y, c.z, om), A: new THREE.Vector4(axis.x, axis.y, axis.z, R) };
+    V.push(o); return o;
+  };
+  const rv = () => new THREE.Vector3(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1);
+
+  /* two or three great spirals, and a scatter of paint-suns */
+  const spirals = [];
+  const ns = 2 + (rnd() < 0.6 ? 1 : 0);
+  for (let i = 0; i < ns; i++) {
+    const c = rv().multiplyScalar(DEEP_R * 0.52);
+    const R = DEEP_R * (0.24 + rnd() * 0.26);
+    spirals.push({ V: mk(c, rv(), (rnd() < .5 ? -1 : 1) * (0.035 + rnd() * 0.075), R, 2.4),
+                   arms: 2 + (rnd() < .4 ? 1 : 0), R });
+  }
+  const suns = [];
+  const nsun = 3 + Math.floor(rnd() * 4);
+  for (let i = 0; i < nsun; i++) {
+    const c = rv().multiplyScalar(DEEP_R * 0.75);
+    const wr = DEEP_R * (0.020 + rnd() * 0.045);
+    suns.push({ V: mk(c, rv(), (rnd() < .5 ? -1 : 1) * (0.12 + rnd() * 0.12), wr * 2.2, 3.4), wr, c,
+                i: 0.7 + rnd() * 0.8 });
+  }
+  /* rivers of turquoise threading between them */
+  const rivers = [];
+  for (let i = 0; i < 3; i++)
+    rivers.push({ a: rv().multiplyScalar(DEEP_R * 0.85), b: rv().multiplyScalar(DEEP_R * 0.85),
+                  w: DEEP_R * (0.05 + rnd() * 0.07) });
+
+  const bufs = { mid: new StrokeBuf(Math.ceil(n * 0.32)), far: new StrokeBuf(Math.ceil(n * 0.84)) };
+  const bv = p => {
+    let b0 = 0, b1 = 0, s0 = -1, s1 = -1;
+    for (let i = 0; i < V.length; i++) {
+      const o = V[i];
+      const dx = p.x - o.c.x, dy = p.y - o.c.y, dz = p.z - o.c.z;
+      const dt = dx * o.axis.x + dy * o.axis.y + dz * o.axis.z;
+      const r2 = (dx - dt * o.axis.x) ** 2 + (dy - dt * o.axis.y) ** 2 + (dz - dt * o.axis.z) ** 2;
+      const rr = Math.sqrt(r2) / o.R;
+      const inf = o.w * Math.exp(-rr * rr * 0.42) * (1 - sstep(1.6, 3.2, rr));
+      if (inf > s0) { s1 = s0; b1 = b0; s0 = inf; b0 = i; } else if (inf > s1) { s1 = inf; b1 = i; }
+    }
+    return { a: b0, b: b1 };
+  };
+
+  for (let k = 0; k < n; k++) {
+    const roll = rnd();
+    let warm = 0, light = 0.3, upSrc = null, vi = -1, curl = (rnd() - 0.5) * 0.5;
+    if (roll < 0.50 && spirals.length) {
+      const S = spirals[(rnd() * spirals.length) | 0];
+      const t = Math.pow(rnd(), 0.7);
+      const th = Math.floor(rnd() * S.arms) * TAU / S.arms + t * TAU * 1.5 + (rnd() - 0.5) * 0.8;
+      const r = S.R * (0.10 + 1.35 * t) * (1 + (rnd() - 0.5) * 0.40);
+      const h = ((rnd() + rnd() + rnd()) / 1.5 - 1) * S.R * 0.42;
+      _p.copy(S.V.c).addScaledVector(S.V.e1, Math.cos(th) * r)
+                    .addScaledVector(S.V.e2, Math.sin(th) * r)
+                    .addScaledVector(S.V.axis, h);
+      light = 0.35 + 0.75 * (1 - t) + (rnd() - 0.5) * 0.4;
+      upSrc = S.V.axis; vi = V.indexOf(S.V); curl += S.V.om > 0 ? 0.2 : -0.2;
+    } else if (roll < 0.72) {
+      const S = suns[(rnd() * suns.length) | 0];
+      const ring = 1 + Math.floor(rnd() * 5);
+      const rad = S.wr * (0.9 + ring * 0.85) * (1 + (rnd() - 0.5) * 0.2);
+      const th = rnd() * TAU;
+      _p.copy(S.V.c).addScaledVector(S.V.e1, Math.cos(th) * rad)
+                    .addScaledVector(S.V.e2, Math.sin(th) * rad)
+                    .addScaledVector(S.V.axis, (rnd() - 0.5) * S.wr);
+      warm = clamp(S.i * (1.25 / ring), 0, 1.25); light = 0.9;
+      upSrc = S.V.axis; vi = V.indexOf(S.V);
+    } else if (roll < 0.86) {
+      const R = rivers[(rnd() * rivers.length) | 0];
+      const t = rnd();
+      _p.lerpVectors(R.a, R.b, t);
+      _p.x += (rnd() - 0.5) * R.w * 2; _p.y += (rnd() - 0.5) * R.w * 2; _p.z += (rnd() - 0.5) * R.w * 2;
+      light = 0.85 + (rnd() - 0.5) * 0.5;
+    } else {
+      _p.set(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1).multiplyScalar(DEEP_R);
+      light = 0.12 + rnd() * 0.35;
+    }
+    if (_p.length() > DEEP_R * 1.25) continue;
+
+    const b = bv(_p);
+    if (vi < 0) vi = b.a;
+    const vpack = vi + 32 * (vi === b.a ? b.b : b.a);
+    const o = V[vi];
+    _d.set(_p.x - o.c.x, _p.y - o.c.y, _p.z - o.c.z);
+    _d.addScaledVector(o.axis, -_d.dot(o.axis));
+    if (_d.lengthSq() < 1e-6) _d.copy(o.e1);
+    _d.crossVectors(o.axis, _d).normalize();
+    if (o.om < 0) _d.negate();
+    _u.copy(upSrc || o.axis);
+
+    deepColor(light, warm, _col);
+    const j = 0.86 + rnd() * 0.30; _col.r *= j; _col.g *= j; _col.b *= j;
+    const len = DEEP_R * (0.014 + 0.020 * Math.pow(rnd(), 1.3));
+    const wid = len * (0.20 + 0.18 * rnd());
+    const glow = clamp(warm * 1.15 + (light > 1.0 ? 0.05 : 0.012), 0, 2.0);
+    const buf = rnd() < 0.24 ? bufs.mid : bufs.far;
+    buf.push(_p, _d, _u, _col, len, wid, rnd(), glow, rnd(), curl, vpack, 1);
+  }
+  return { V, bufs };
+}
+
+class DeepShells {
+  constructor(group, nPer, copies) {
+    this.copies = [];
+    this.arch = [];
+    const seeds = [7717, 20461, 33107];
+    for (let a = 0; a < 3; a++) {
+      const A = buildArchetype(seeds[a], nPer);
+      const gMid = A.bufs.mid.build(LOD.mid), gFar = A.bufs.far.build(LOD.far);
+      this.arch.push({ V: A.V, gMid, gFar });
+    }
+    const rnd = mulberry32(4242);
+    for (let a = 0; a < 3; a++) {
+      const A = this.arch[a];
+      for (let k = 0; k < copies; k++) {
+        const base = { kind: 'SKY', vortices: A.V, deep: true, life: 38, wig: 3.0, bill: 0.42,
+                       river: new THREE.Vector3(0.35, 0.06, 0), far: 4600, fogD: 0.00085,
+                       stream: 0.16, sway: 7.0 };
+        const mats = [];
+        if (A.gMid) mats.push([A.gMid, strokeMaterial({ ...base })]);
+        if (A.gFar) mats.push([A.gFar, strokeMaterial({ ...base, sprite: true })]);
+        const meshes = mats.map(([g, m]) => addMesh(group, g, m, 0));
+        const copy = { meshes, mats: mats.map(m => m[1]), pos: new THREE.Vector3(),
+                       quat: new THREE.Quaternion(), scale: 1, hue: 0, radius: 1, rnd };
+        this.copies.push(copy);
+        this.place(copy, rnd, true);
+      }
+    }
+    this._m4 = new THREE.Matrix4(); this._m3 = new THREE.Matrix3();
+    this._fr = new THREE.Frustum(); this._pv = new THREE.Matrix4();
+    this._sph = new THREE.Sphere();
+  }
+  place(c, rnd, initial) {
+    const colossal = rnd() < 0.22;
+    c.scale = colossal ? 1.9 + rnd() * 1.5 : 0.55 + rnd() * 0.95;
+    c.radius = DEEP_R * 1.3 * c.scale;
+    c.hue = rnd() * 2 - 1;
+    c.quat.setFromEuler(new THREE.Euler(rnd() * TAU, rnd() * TAU, rnd() * TAU));
+    if (initial) {
+      /* at rest they sit far beyond the painted sky, hazed to ultramarine */
+      const th = rnd() * TAU, ph = Math.acos(rnd() * 1.4 - 0.85);
+      const rad = 1900 + rnd() * 2100;
+      c.pos.set(Math.sin(ph) * Math.cos(th), Math.cos(ph) * 0.55, -Math.abs(Math.sin(ph) * Math.sin(th)) - 0.35)
+           .normalize().multiplyScalar(rad);
+    }
+  }
+  respawn(c, cam, fwd, rnd) {
+    this.place(c, rnd, false);
+    for (let tries = 0; tries < 6; tries++) {
+      const dir = new THREE.Vector3(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1).normalize()
+        .lerp(fwd, 0.45 + rnd() * 0.4).normalize();
+      const rad = 1500 + rnd() * 1500 + c.radius;
+      c.pos.copy(cam).addScaledVector(dir, rad);
+      let clash = false;
+      for (const o of this.copies) if (o !== c && o.pos.distanceTo(c.pos) < (o.radius + c.radius) * 0.85) { clash = true; break; }
+      if (!clash) break;
+    }
+  }
+  update(cam, fwd, camera) {
+    this._pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this._fr.setFromProjectionMatrix(this._pv);
+    const sph = this._sph;
+    for (const c of this.copies) {
+      if (c.pos.distanceTo(cam) > 4200 + c.radius) this.respawn(c, cam, fwd, c.rnd);
+      this._m4.makeRotationFromQuaternion(c.quat);
+      this._m3.setFromMatrix4(this._m4);
+      for (const m of c.mats) {
+        m.uniforms.uOff.value.copy(c.pos);
+        m.uniforms.uRot.value.copy(this._m3);
+        m.uniforms.uScale.value = c.scale;
+        m.uniforms.uHue.value = c.hue;
+      }
+      sph.center.copy(c.pos); sph.radius = c.radius;
+      const vis = this._fr.intersectsSphere(sph);
+      for (const m of c.meshes) if (m) m.visible = vis;
+    }
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   8.  THE EARTH — hills, wheat, village, cypress
+   The land is parameterised straight off the canvas, so the ridge cuts the
+   sky exactly where Van Gogh cut it, and is a real surface you can fly over.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* how far the land lies at each height up the canvas — gentle through the
+   village band, then racing away to the ridge */
+const DEPTH_TAB = [[0, 40], [0.20, 62], [0.40, 95], [0.60, 132], [0.75, 182],
+                   [0.86, 272], [0.93, 420], [0.97, 620], [1.00, 900]];
+function terrainDepth(u, v) {
+  const ht = hillTop(u);
+  if (v <= 0) return 40 / (1 + (-v) * 3.0);
+  return profileAt(DEPTH_TAB, clamp(v / ht, 0, 1));
+}
+function surfAt(u, s, out) {
+  out = out || new THREE.Vector3();
+  const ht = hillTop(u);
+  if (s <= 1.0) {
+    const v = s * ht;
+    let d = terrainDepth(u, v);
+    d *= 1 + 0.090 * (fbm2(u * 3.4 + 11, s * 5.4 + 3, 4) - 0.5)
+           + 0.048 * (fbm2(u * 9.1 + 41, s * 13.0 + 7, 3) - 0.5);
+    atUV(u, v, d, out);
+    const win = sstep(0.02, 0.20, s) * sstep(1.0, 0.90, s);
+    out.y += frameH(d) * win * (0.050 * (fbm2(u * 2.1 + 71, s * 2.9 + 19, 3) - 0.5)
+                              + 0.020 * (fbm2(u * 6.4 + 17, s * 9.1 + 43, 4) - 0.5));
+    return out;
+  }
+  const A = surfAt(u, 1.0, new THREE.Vector3());
+  const B = surfAt(u, 0.945, new THREE.Vector3());
+  const dir = A.clone().sub(B).normalize();
+  return out.copy(A).addScaledVector(dir, (s - 1) * 5200);
+}
+const U0 = -1.35, U1 = 2.35, S1 = 1.30;
+
+function buildEarth(group, nHills, nVillage) {
+  const rnd = mulberry32(31415);
+
+  /* ── the solid ground beneath the paint ──────────────────────────────── */
+  const NU = 230, NS = 118;
+  const pos = new Float32Array(NU * NS * 3), col = new Float32Array(NU * NS * 3);
+  const idx = [];
+  const tmp = new THREE.Vector3();
+  for (let j = 0; j < NS; j++) {
+    const s = (j / (NS - 1)) * S1;
+    for (let i = 0; i < NU; i++) {
+      const u = U0 + (i / (NU - 1)) * (U1 - U0);
+      surfAt(u, s, tmp);
+      const o = (j * NU + i) * 3;
+      pos[o] = tmp.x; pos[o + 1] = tmp.y; pos[o + 2] = tmp.z;
+      const c = earthFieldAt(u, Math.min(s, 1.02));
+      col[o] = c.r * 0.80; col[o + 1] = c.g * 0.80; col[o + 2] = c.b * 0.80;
+    }
+  }
+  for (let j = 0; j < NS - 1; j++)
+    for (let i = 0; i < NU - 1; i++) {
+      const a = j * NU + i, b = a + 1, c = a + NU, d = c + 1;
+      idx.push(a, c, b, b, c, d);
+    }
+  const tg = new THREE.BufferGeometry();
+  tg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  tg.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  tg.setIndex(idx); tg.computeVertexNormals();
+  const tmesh = new THREE.Mesh(tg, solidMaterial(0.055));
+  tmesh.frustumCulled = false; tmesh.renderOrder = 0;
+  group.add(tmesh);
+
+  /* ── the shingled dabs that actually read as hills and wheat ─────────── */
+  const bufs = { near: new StrokeBuf(Math.ceil(nHills * 0.30)),
+                 mid:  new StrokeBuf(Math.ceil(nHills * 0.40)),
+                 far:  new StrokeBuf(Math.ceil(nHills * 0.52)) };
+  const P0 = new THREE.Vector3(), Pu = new THREE.Vector3(), Ps = new THREE.Vector3();
+  for (let k = 0; k < nHills; k++) {
+    const u = U0 + rnd() * (U1 - U0);
+    const s = Math.pow(rnd(), 0.72) * S1;
+    surfAt(u, s, P0);
+    const dist = P0.length();
+    if (dist > 2600) continue;
+    surfAt(u + 0.004, s, Pu); surfAt(u, s + 0.004, Ps);
+    _d.subVectors(Pu, P0).normalize();
+    _u.crossVectors(Ps.clone().sub(P0), _d).normalize();
+    if (_u.y < 0) _u.negate();
+    /* strokes lie along the contour, tilted by the lie of the land */
+    const tw = (fbm2(u * 4.0, s * 8.0, 3) - 0.5) * 0.85 + (rnd() - 0.5) * 0.30;
+    _d.applyAxisAngle(_u, tw).normalize();
+    _col.copy(earthFieldAt(u, Math.min(s, 1.02)));
+    const j = 0.84 + rnd() * 0.34; _col.r *= j; _col.g *= j; _col.b *= j;
+    const fh = Math.min(frameH(dist), 760);
+    const len = fh * (0.019 + 0.026 * Math.pow(rnd(), 1.3));
+    const wid = len * (0.16 + 0.17 * rnd());
+    P0.addScaledVector(_u, wid * 0.35);
+    const buf = dist < 150 ? bufs.near : dist < 420 ? bufs.mid : bufs.far;
+    buf.push(P0, _d, _u, _col, len, wid, rnd(), 0.0, rnd(), (rnd() - 0.5) * 0.45, 0, 0);
+  }
+  const eo = { kind: 'EARTH', bill: 0.42, far: 3000, fogD: 0.00082 };
+  addMesh(group, bufs.near.build(LOD.near), strokeMaterial({ ...eo }), 1);
+  addMesh(group, bufs.mid.build(LOD.mid),   strokeMaterial({ ...eo }), 1);
+  addMesh(group, bufs.far.build(LOD.far),   strokeMaterial({ ...eo, sprite: true }), 1);
+
+  buildVillage(group, nVillage, rnd);
+}
+
+/* ── a sleeping village, built house by house ──────────────────────────── */
+class MeshBuild {
+  constructor() { this.p = []; this.c = []; this.i = []; }
+  v(x, y, z, c) { this.p.push(x, y, z); this.c.push(c.r, c.g, c.b); return this.p.length / 3 - 1; }
+  q(a, b, c, d) { this.i.push(a, b, c, a, c, d); }
+  t(a, b, c) { this.i.push(a, b, c); }
+  geom() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+    g.setIndex(this.i); g.computeVertexNormals(); return g;
+  }
+}
+
+function buildVillage(group, nStrokes, rnd) {
+  const mb = new MeshBuild();
+  const dabs = new StrokeBuf(Math.ceil(nStrokes * 1.05));
+  const smoke = new StrokeBuf(2400);
+  const houses = [];
+
+  /* lay the village out along the canvas, then lift it onto the land */
+  const CH = { u: 0.452, v: 0.170, w: 0.050, h: 0.052, spire: 0.398, church: true };
+  const list = [CH];
+  for (let i = 0; i < 36; i++) {
+    const u = 0.240 + rnd() * 0.570;
+    const v = 0.118 + rnd() * 0.112 + 0.026 * Math.sin(u * 9.0);
+    if (Math.abs(u - CH.u) < 0.042) continue;
+    list.push({ u, v, w: 0.021 + rnd() * 0.028, h: 0.016 + rnd() * 0.019 });
+  }
+
+  /* sized against one reference depth, then only partly compensated — so the
+     back of the village really does recede without dissolving */
+  const REF = 130, FWREF = frameH(REF) * PAINT_ASPECT, FHREF = frameH(REF);
+  const up = new THREE.Vector3(0, 1, 0);
+  const P = new THREE.Vector3(), Pu = new THREE.Vector3();
+  for (const H of list) {
+    const ht = hillTop(H.u), s = clamp(H.v / ht, 0.02, 0.99);
+    surfAt(H.u, s, P);
+    const dist = P.length();
+    const comp = Math.pow(dist / REF, 0.55);
+    const W = H.w * FWREF * comp, D = W * (0.72 + rnd() * 0.5), Hh = H.h * FHREF * comp;
+    surfAt(H.u + 0.01, s, Pu);
+    const ex = Pu.sub(P).setY(0).normalize();
+    if (ex.lengthSq() < 0.1) ex.set(1, 0, 0);
+    ex.applyAxisAngle(up, (rnd() - 0.5) * 0.5);
+    const ez = new THREE.Vector3().crossVectors(ex, up).normalize();
+    P.y -= Hh * 0.10;
+    houses.push({ P: P.clone(), ex: ex.clone(), ez: ez.clone(), W, D, H: Hh,
+                  church: !!H.church, spire: H.spire, baseV: H.v, u: H.u, dist, comp });
+  }
+  LANDMARKS.villageCentre = houses[0].P.clone();
+  let bestR = 1e9;
+  for (const h of houses) {
+    const dd = Math.abs(h.u - 0.545);
+    if (!h.church && dd < bestR) { bestR = dd; LANDMARKS.rooftop = h.P.clone().setY(h.P.y + h.H * 1.6); }
+  }
+
+  const wallC = new THREE.Color(), roofC = new THREE.Color();
+  for (const h of houses) {
+    const hw = h.W / 2, hd = h.D / 2, hh = h.H;
+    const eaves = hh, ridgeY = hh + (h.church ? h.H * 0.55 : h.H * 0.75);
+    mixc(wallC, PAL.wall, PAL.wallLt, 0.20 + rnd() * 0.3);
+    mixc(roofC, PAL.roof, PAL.roofLt, 0.20 + rnd() * 0.35);
+    if (h.church) mixc(wallC, wallC, PAL.steeple, 0.5);
+
+    const corner = (sx, sy, sz) => {
+      const p = h.P.clone().addScaledVector(h.ex, sx * hw).addScaledVector(h.ez, sz * hd);
+      p.y += sy;
+      return p;
+    };
+    const V = [];
+    for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      V.push(mb.v(...corner(sx, -h.H * 0.9, sz).toArray(), wallC));
+    }
+    for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      V.push(mb.v(...corner(sx, eaves, sz).toArray(), wallC));
+    }
+    mb.q(V[0], V[1], V[5], V[4]); mb.q(V[1], V[2], V[6], V[5]);
+    mb.q(V[2], V[3], V[7], V[6]); mb.q(V[3], V[0], V[4], V[7]);
+    /* gable roof */
+    const r0 = mb.v(...corner(0, ridgeY, -1).toArray(), roofC);
+    const r1 = mb.v(...corner(0, ridgeY, 1).toArray(), roofC);
+    const e = [];
+    for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) e.push(mb.v(...corner(sx, eaves, sz).toArray(), roofC));
+    mb.q(e[0], e[3], r1, r0); mb.q(e[1], r0, r1, e[2]);
+    mb.t(e[0], r0, e[1]); mb.t(e[3], e[2], r1);
+
+    if (h.church) {
+      /* the pointed steeple that anchors the whole lower half of the canvas */
+      const tipY = (h.spire - h.baseV) * FHREF * h.comp;
+      const tw = hw * 0.42;
+      const b = [], t = [];
+      for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        const pb = h.P.clone().addScaledVector(h.ex, sx * tw).addScaledVector(h.ez, sz * tw); pb.y += eaves * 0.2;
+        const pt = h.P.clone().addScaledVector(h.ex, sx * tw * 0.72).addScaledVector(h.ez, sz * tw * 0.72); pt.y += tipY * 0.62;
+        b.push(mb.v(pb.x, pb.y, pb.z, wallC)); t.push(mb.v(pt.x, pt.y, pt.z, wallC));
+      }
+      for (let i = 0; i < 4; i++) mb.q(b[i], b[(i + 1) % 4], t[(i + 1) % 4], t[i]);
+      const apex = mb.v(h.P.x, h.P.y + tipY, h.P.z, PAL.steeple);
+      for (let i = 0; i < 4; i++) mb.t(t[i], t[(i + 1) % 4], apex);
+      h.tipY = tipY; h.tw = tw;
+    }
+  }
+
+  /* dabs of paint over the solid forms + the amber windows */
+  const nPer = Math.max(24, Math.floor(nStrokes / Math.max(1, houses.length)));
+  const nrm = new THREE.Vector3(), pos = new THREE.Vector3(), dir = new THREE.Vector3();
+  for (const h of houses) {
+    const sz = h.W * 0.165;
+    for (let k = 0; k < nPer; k++) {
+      const face = rnd();
+      let roof = false;
+      if (face < 0.42) {                                  /* roof */
+        roof = true;
+        const side = rnd() < 0.5 ? -1 : 1;
+        const a = rnd() * 2 - 1, b = rnd();
+        pos.copy(h.P).addScaledVector(h.ex, a * h.W * 0.5)
+                     .addScaledVector(h.ez, side * (1 - b) * h.D * 0.5);
+        pos.y += h.H + b * (h.church ? h.H * 0.55 : h.H * 0.75);
+        nrm.copy(h.ez).multiplyScalar(side * 0.72).setY(0.70).normalize();
+        dir.copy(h.ex);
+      } else {                                            /* walls */
+        const w = rnd() < 0.5;
+        const side = rnd() < 0.5 ? -1 : 1;
+        const a = rnd() * 2 - 1, y = rnd();
+        if (w) { pos.copy(h.P).addScaledVector(h.ex, a * h.W * 0.5).addScaledVector(h.ez, side * h.D * 0.5); nrm.copy(h.ez).multiplyScalar(side); }
+        else   { pos.copy(h.P).addScaledVector(h.ez, a * h.D * 0.5).addScaledVector(h.ex, side * h.W * 0.5); nrm.copy(h.ex).multiplyScalar(side); }
+        pos.y += y * h.H;
+        dir.crossVectors(nrm, new THREE.Vector3(0, 1, 0)).normalize();
+      }
+      pos.addScaledVector(nrm, sz * 0.35);
+      dir.applyAxisAngle(nrm, (rnd() - 0.5) * (roof ? 0.5 : 0.9)).normalize();
+      if (roof) mixc(_col, PAL.roof, PAL.roofLt, rnd() * 0.85);
+      else      mixc(_col, PAL.wall, PAL.wallLt, rnd() * 0.7);
+      const j = 0.8 + rnd() * 0.45; _col.r *= j; _col.g *= j; _col.b *= j;
+      dabs.push(pos, dir, nrm, _col, sz * (1.2 + rnd()), sz * (0.42 + rnd() * 0.4),
+                rnd(), 0, rnd(), (rnd() - 0.5) * 0.5, 0, 0);
+    }
+    /* windows: warm lamplight, each with its own flicker */
+    const nw = h.church ? 4 : 1 + Math.floor(rnd() * 3);
+    for (let k = 0; k < nw; k++) {
+      const side = rnd() < 0.62 ? -1 : 1;
+      const a = (rnd() * 2 - 1) * 0.62;
+      pos.copy(h.P).addScaledVector(h.ex, a * h.W * 0.5).addScaledVector(h.ez, side * h.D * 0.5);
+      pos.y += h.H * (0.28 + rnd() * 0.42);
+      nrm.copy(h.ez).multiplyScalar(side);
+      pos.addScaledVector(nrm, sz * 0.55);
+      dir.crossVectors(nrm, new THREE.Vector3(0, 1, 0)).normalize();
+      mixc(_col, PAL.window, PAL.chromeLt, rnd() * 0.5);
+      dabs.push(pos, dir, nrm, _col, sz * (1.5 + rnd() * 0.9), sz * (0.9 + rnd() * 0.5),
+                rnd(), 1.35 + rnd() * 0.7, rnd(), 0, 0, 0);
+    }
+    /* chimney smoke, curling up in painted threads */
+    if (rnd() < 0.42) {
+      const cp = h.P.clone().addScaledVector(h.ex, (rnd() - 0.5) * h.W * 0.5);
+      cp.y += h.H * (h.church ? 1.6 : 1.8);
+      const n = 34;
+      for (let k = 0; k < n; k++) {
+        mixc(_col, PAL.smoke, PAL.hillBlue, rnd() * 0.6);
+        _d.set((rnd() - 0.5) * 0.3, 1, (rnd() - 0.5) * 0.3).normalize();
+        _u.set(0, 0, 1);
+        smoke.push(cp, _d, _u, _col, sz * (1.4 + rnd()), sz * (0.5 + rnd() * 0.5),
+                   rnd(), 0, rnd(), (rnd() - 0.5) * 0.7, 0, sz * (1.2 + rnd() * 1.6));
+      }
+    }
+  }
+
+  group.add(Object.assign(new THREE.Mesh(mb.geom(), solidMaterial(0.14)), { frustumCulled: false }));
+  addMesh(group, dabs.build(LOD.near), strokeMaterial({ kind: 'EARTH', bill: 0.34, far: 1400, fogD: 0.00082, glow: 1 }), 2);
+  addMesh(group, smoke.build(LOD.mid), strokeMaterial({ kind: 'SMOKE', bill: 0.6, far: 1400, life: 26, fogD: 0.00082 }), 2);
+}
+
+/* ── the cypress: a tower of writhing black-green flame ─────────────────── */
+function buildCypress(group, n) {
+  const rnd = mulberry32(1853);
+  const bufs = { near: new StrokeBuf(Math.ceil(n * 0.72)), mid: new StrokeBuf(Math.ceil(n * 0.42)) };
+  const mb = new MeshBuild();
+  const axisP = new THREE.Vector3(), nextP = new THREE.Vector3();
+
+  for (const cy of CYPRESS) {
+    const share = cy.w > 0.7 ? 0.72 : 0.28;
+    const cnt = Math.floor(n * share);
+    const fw = frameH(cy.depth) * PAINT_ASPECT;
+
+    /* solid core so the tree is never see-through */
+    const RINGS = 42, SEG = 12;
+    const ringIdx = [];
+    for (let r = 0; r <= RINGS; r++) {
+      const t = r / RINGS;
+      const v = lerp(cy.v0, cy.v1, t);
+      atUV(cypressAxisU(cy, t), v, cy.depth, axisP);
+      const rad = cypressHalfW(cy, t) * fw * 0.66;
+      const row = [];
+      mixc(_col, PAL.cypDark, PAL.cypMid, 0.25 + 0.4 * t);
+      for (let sIdx = 0; sIdx < SEG; sIdx++) {
+        const a = sIdx / SEG * TAU;
+        const rr = rad * (0.82 + 0.28 * Math.sin(a * 3 + t * 9));
+        row.push(mb.v(axisP.x + Math.cos(a) * rr, axisP.y, axisP.z + Math.sin(a) * rr, _col));
+      }
+      ringIdx.push(row);
+    }
+    for (let r = 0; r < RINGS; r++)
+      for (let sIdx = 0; sIdx < SEG; sIdx++) {
+        const a = ringIdx[r][sIdx], b = ringIdx[r][(sIdx + 1) % SEG];
+        const c = ringIdx[r + 1][sIdx], d = ringIdx[r + 1][(sIdx + 1) % SEG];
+        mb.q(a, b, d, c);
+      }
+
+    for (let k = 0; k < cnt; k++) {
+      const t = Math.pow(rnd(), 0.80);
+      const v = lerp(cy.v0, cy.v1, t);
+      atUV(cypressAxisU(cy, t), v, cy.depth, axisP);
+      atUV(cypressAxisU(cy, Math.min(t + 0.01, 1)), lerp(cy.v0, cy.v1, Math.min(t + 0.01, 1)), cy.depth, nextP);
+      const rad = cypressHalfW(cy, t) * fw;
+      const a = rnd() * TAU;
+      const rr = rad * (0.30 + 0.78 * Math.sqrt(rnd()));
+      _p.set(axisP.x + Math.cos(a) * rr, axisP.y + (rnd() - 0.5) * rad * 0.4, axisP.z + Math.sin(a) * rr);
+      /* outward normal, tangential swirl, and the licking vertical */
+      _u.set(Math.cos(a), 0, Math.sin(a));
+      _d.copy(nextP).sub(axisP).normalize();
+      const tang = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a));
+      _d.addScaledVector(tang, 0.42 * (rnd() < 0.5 ? -1 : 1) * (0.5 + rnd()))
+        .addScaledVector(_u, 0.14 * (rnd() - 0.2)).normalize();
+      const edge = rr / Math.max(rad, 1e-3);
+      mixc(_col, PAL.cypDark, PAL.cypMid, 0.10 + 0.62 * edge * (0.4 + 0.6 * rnd()));
+      mixc(_col, _col, PAL.cypLt, Math.pow(edge, 3.0) * (0.18 + 0.38 * t) * rnd());
+      if (rnd() < 0.045) mixc(_col, _col, PAL.cypWarm, 0.28 * rnd());
+      if (rnd() < 0.05) mixc(_col, _col, PAL.hillTeal, 0.24 * rnd());
+      const j = 0.74 + rnd() * 0.42; _col.r *= j; _col.g *= j; _col.b *= j;
+      const fh = frameH(cy.depth);
+      const len = fh * (0.016 + 0.030 * Math.pow(rnd(), 1.2));
+      const wid = len * (0.18 + 0.16 * rnd());
+      const buf = rnd() < 0.68 ? bufs.near : bufs.mid;
+      buf.push(_p, _d, _u, _col, len, wid, rnd(), 0, rnd(), (rnd() - 0.5) * 0.9, 0, t * cy.sway);
+    }
+    if (cy.w > 0.7) {
+      atUV(cypressAxisU(cy, 0.86), lerp(cy.v0, cy.v1, 0.86), cy.depth, axisP);
+      LANDMARKS.cypressCrown = axisP.clone();
+    }
+  }
+  group.add(Object.assign(new THREE.Mesh(mb.geom(), solidMaterial(0.10)), { frustumCulled: false }));
+  const co = { kind: 'CYPRESS', bill: 0.42, far: 1600, fogD: 0.00082 };
+  addMesh(group, bufs.near.build(LOD.near), strokeMaterial({ ...co }), 2);
+  addMesh(group, bufs.mid.build(LOD.mid),   strokeMaterial({ ...co }), 2);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   9.  SOLID UNDERPAINTING, THE CANVAS DOME, AND THE BURNING CORES
+   ══════════════════════════════════════════════════════════════════════════ */
+
+const SOLID_VS = /* glsl */`
+varying vec3 vWP; varying vec3 vN; varying vec3 vC;
+void main(){ vWP = position; vN = normal; vC = color;
+  gl_Position = projectionMatrix * viewMatrix * vec4(position,1.0); }`;
+const SOLID_FS = /* glsl */`
+${GLSL_COMMON}
+uniform vec3 uCam, uFogCol, uKeyDir, uKeyCol, uFillCol; uniform float uFogD, uGrain;
+varying vec3 vWP; varying vec3 vN; varying vec3 vC;
+void main(){
+  vec3 n = normalize(vN);
+  float m = fbm(vWP.xz*uGrain + vec2(vWP.y*uGrain*0.7, 0.0));
+  vec3 c = vC*(0.76 + 0.50*m);
+  float nl = dot(n, uKeyDir)*0.5+0.5;
+  c *= 0.40 + 0.68*nl;
+  c += vC*uFillCol*0.30;
+  vec3 V = normalize(uCam - vWP);
+  c += uKeyCol*pow(max(dot(reflect(-uKeyDir,n),V),0.0), 22.0)*0.03*dot(vC,vec3(0.30,0.59,0.11));
+  float d = length(uCam - vWP)*uFogD;
+  gl_FragColor = vec4(mix(c, uFogCol, 1.0-exp(-d*d)), 1.0);
+}`;
+function solidMaterial(grain) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uCam: SHARED.uCam, uFogCol: SHARED.uFogCol, uKeyDir: SHARED.uKeyDir,
+      uKeyCol: SHARED.uKeyCol, uFillCol: SHARED.uFillCol,
+      uFogD: { value: 0.00082 }, uGrain: { value: grain },
+    },
+    vertexShader: SOLID_VS, fragmentShader: SOLID_FS, vertexColors: true,
+  });
+}
+
+/* the canvas behind everything — layered underpainting, never void */
+const DOME_FS = /* glsl */`
+${GLSL_COMMON}
+uniform vec3 uDeep, uMid, uWarm, uEarth; uniform float uTime;
+varying vec3 vDir;
+void main(){
+  vec3 d = normalize(vDir);
+  float up = d.y*0.5+0.5;
+  vec2 q = vec2(atan(d.z,d.x)*1.9, d.y*3.1);
+  float b1 = fbm(q*1.1 + vec2(uTime*0.004, 0.0));
+  float b2 = fbm(q*3.3 - vec2(uTime*0.007, uTime*0.003));
+  float weave = 0.5+0.5*sin(q.y*7.0 + b1*5.0 + sin(q.x*2.0)*1.4);
+  vec3 c = mix(uDeep, uMid, smoothstep(0.15,0.85,up)*0.75 + b1*0.35);
+  c = mix(c, uMid*1.28, pow(weave,3.0)*0.30*smoothstep(0.35,0.9,up));
+  c += uWarm*pow(max(0.0, dot(d, normalize(vec3(0.55,0.42,-0.72)))), 7.0)*0.16;
+  c = mix(c, uEarth, smoothstep(0.05,-0.35,d.y));
+  c *= 0.86 + 0.30*b2;
+  gl_FragColor = vec4(c, 1.0);
+}`;
+function makeDome() {
+  const g = new THREE.SphereGeometry(6000, 40, 28);
+  const m = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: SHARED.uTime,
+      uDeep:  { value: C(0x060d28) }, uMid: { value: C(0x14265e) },
+      uWarm:  { value: C(0x3a3a6e) },  uEarth:{ value: C(0x081a20) },
+    },
+    vertexShader: `varying vec3 vDir; void main(){ vDir = position;
+      gl_Position = projectionMatrix * viewMatrix * vec4(position + cameraPosition, 1.0); }`,
+    fragmentShader: DOME_FS, side: THREE.BackSide, depthWrite: false, depthTest: false,
+  });
+  const mesh = new THREE.Mesh(g, m);
+  mesh.frustumCulled = false; mesh.renderOrder = -1000; mesh.matrixAutoUpdate = false;
+  return mesh;
+}
+
+/* the blazing cores of the eleven stars and the moon */
+const CORE_VS = /* glsl */`
+attribute vec3 iC; attribute vec3 iCol; attribute vec4 iP;  // radius, intensity, seed, kind
+varying vec2 vQ; varying vec3 vCol; varying float vI, vSeed, vKind, vFog;
+uniform float uTime, uFogD;
+void main(){
+  vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+  vec3 up    = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+  float pulse = 0.86 + 0.16*sin(uTime*0.55 + iP.z*30.0) + 0.07*sin(uTime*1.7 + iP.z*11.0);
+  vec3 wp = iC + (right*position.x + up*position.y)*iP.x*pulse;
+  vQ = position.xy*2.0; vCol = iCol; vI = iP.y*pulse; vSeed = iP.z; vKind = iP.w;
+  float d = length(cameraPosition - wp)*uFogD;
+  vFog = exp(-d*d);
+  gl_Position = projectionMatrix * viewMatrix * vec4(wp,1.0);
+}`;
+const CORE_FS = /* glsl */`
+${GLSL_COMMON}
+uniform float uTime; uniform vec3 uCream;
+varying vec2 vQ; varying vec3 vCol; varying float vI, vSeed, vKind, vFog;
+void main(){
+  float r = length(vQ);
+  if (r > 1.0) discard;
+  float th = atan(vQ.y, vQ.x);
+  float sp = 0.5+0.5*sin(th*7.0 + vSeed*30.0 + uTime*0.12);
+  float sp2= 0.5+0.5*sin(th*13.0 - vSeed*17.0 - uTime*0.08);
+  float rr = r*(1.0 - 0.17*sp - 0.10*sp2);
+  float core = exp(-rr*rr*15.0);
+  float halo = exp(-rr*3.1)*0.50;
+  float ring = (0.5+0.5*cos(rr*15.0 - uTime*0.42))*exp(-rr*3.6)*0.26;
+  float a = (core*mix(1.0,0.35,vKind) + halo + ring) * vI * vFog;
+  a *= smoothstep(1.0, 0.86, r);
+  vec3 c = mix(vCol, uCream, clamp(core*1.5,0.0,1.0));
+  gl_FragColor = vec4(c*a, a);
+}`;
+function buildCores(group) {
+  const items = [];
+  STARS.forEach((s, i) => items.push({ p: s.world, r: s.wr * 1.95, col: PAL.chrome, I: s.i * 0.42, seed: i * 0.137, kind: 0 }));
+  items.push({ p: MOON.world, r: MOON.wr * 2.30, col: PAL.amber, I: MOON.i * 0.34, seed: 0.71, kind: 1 });
+  const n = items.length;
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0], 3));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  const iC = new Float32Array(n * 3), iCol = new Float32Array(n * 3), iP = new Float32Array(n * 4);
+  items.forEach((it, i) => {
+    iC[i * 3] = it.p.x; iC[i * 3 + 1] = it.p.y; iC[i * 3 + 2] = it.p.z;
+    iCol[i * 3] = it.col.r; iCol[i * 3 + 1] = it.col.g; iCol[i * 3 + 2] = it.col.b;
+    iP[i * 4] = it.r; iP[i * 4 + 1] = it.I; iP[i * 4 + 2] = it.seed; iP[i * 4 + 3] = it.kind;
+  });
+  g.setAttribute('iC', new THREE.InstancedBufferAttribute(iC, 3));
+  g.setAttribute('iCol', new THREE.InstancedBufferAttribute(iCol, 3));
+  g.setAttribute('iP', new THREE.InstancedBufferAttribute(iP, 4));
+  g.instanceCount = n;
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7);
+  const m = new THREE.ShaderMaterial({
+    uniforms: { uTime: SHARED.uTime, uFogD: { value: 0.00050 }, uCream: { value: PAL.chromeLt.clone() } },
+    vertexShader: CORE_VS, fragmentShader: CORE_FS,
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  const mesh = new THREE.Mesh(g, m);
+  mesh.frustumCulled = false; mesh.renderOrder = 10; mesh.matrixAutoUpdate = false;
+  group.add(mesh);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   10.  RENDERER, CANVAS GRAIN, AND THE COMPOSITED IMAGE
+   ══════════════════════════════════════════════════════════════════════════ */
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', stencil: false });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NoToneMapping;          // palette fidelity above all
+renderer.setClearColor(0x070d24, 1);
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(FOV_V, 1, 0.35, 12000);
+camera.matrixAutoUpdate = true;
+
+const WORLD = new THREE.Group();
+scene.add(WORLD);
+scene.add(makeDome());
+
+let composer, bloom, grainPass;
+function makeComposer(samples) {
+  if (composer) { composer.renderTarget1.dispose(); composer.renderTarget2.dispose(); }
+  const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples });
+  composer = new EffectComposer(renderer, rt);
+  composer.addPass(new RenderPass(scene, camera));
+  bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.42, 0.62, 0.72);
+  composer.addPass(bloom);
+  grainPass = new ShaderPass({
+    uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uAmt: { value: 0.050 }, uVig: { value: 0.85 } },
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+    fragmentShader: /* glsl */`
+      ${GLSL_COMMON}
+      uniform sampler2D tDiffuse; uniform float uTime, uAmt, uVig; varying vec2 vUv;
+      void main(){
+        vec3 c = texture2D(tDiffuse, vUv).rgb;
+        /* the weave of primed linen showing through the paint */
+        vec2 q = vUv*vec2(1600.0, 1100.0);
+        float weave = (sin(q.x)*0.5+0.5)*(sin(q.y)*0.5+0.5);
+        c *= 0.975 + 0.050*weave;
+        c *= 0.985 + 0.030*vn(vUv*vec2(520.0,360.0));
+        float g = hs2(vUv*911.0 + fract(uTime)*37.0) - 0.5;
+        c += g*uAmt*0.30;
+        vec2 d = vUv - 0.5;
+        c *= 1.0 - uVig*0.42*dot(d,d)*(1.0+0.55*dot(d,d));
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+  });
+  composer.addPass(grainPass);
+  composer.addPass(new OutputPass());
+}
+makeComposer(4);
+
+/* ══════════════════════════════════════════════════════════════════════════
+   11.  QUALITY TIERS — counts and shell depth give way first; never palette,
+   never the flow, never the accuracy of the first frame.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+const QUALITY = [
+  { sky:  95000, deep:  7000, copies: 3, hills: 20000, village:  4500, cyp:  7000, dpr: 1.4, bloom: false, msaa: 0 },
+  { sky: 165000, deep: 11000, copies: 4, hills: 34000, village:  7000, cyp: 11000, dpr: 1.7, bloom: true,  msaa: 4 },
+  { sky: 255000, deep: 17000, copies: 5, hills: 52000, village: 10000, cyp: 17000, dpr: 2.0, bloom: true,  msaa: 4 },
+  { sky: 400000, deep: 27000, copies: 6, hills: 82000, village: 15000, cyp: 27000, dpr: 2.0, bloom: true,  msaa: 4 },
+];
+let qIdx = 2, QUAL = QUALITY[qIdx];
+const LANDMARKS = {};
+let deepShells = null;
+
+function disposeGroup(g) {
+  const seen = new Set();
+  g.traverse(o => {
+    if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); }
+    if (o.material && !seen.has(o.material)) { seen.add(o.material); o.material.dispose(); }
+  });
+  while (g.children.length) g.remove(g.children[0]);
+}
+
+function buildWorld() {
+  disposeGroup(WORLD);
+  buildSky(WORLD, QUAL.sky);
+  deepShells = new DeepShells(WORLD, QUAL.deep, QUAL.copies);
+  buildEarth(WORLD, QUAL.hills, QUAL.village);
+  buildCypress(WORLD, QUAL.cyp);
+  buildCores(WORLD);
+  bloom.enabled = QUAL.bloom;
+  onResize();
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   12.  FLIGHT
+   Frame one is pos (0,0,0), yaw 0, pitch 0.  Reset returns there exactly.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+const RIG = {
+  pos: new THREE.Vector3(0, 0, 0),
+  vel: new THREE.Vector3(),
+  yaw: 0, pitch: 0, roll: 0,
+  yawV: 0, pitchV: 0,
+  mx: 0, my: 0, tmx: 0, tmy: 0,
+  gain: 0,                    // parallax authority — 0 while the painting holds
+  gainLock: false, lockMx: 0, lockMy: 0,
+  speed: 1,
+  drag: false, lx: 0, ly: 0,
+  keys: new Set(),
+  idle: 0, interacted: false,
+  orbit: null,
+  tween: null,
+};
+const _fwd = new THREE.Vector3(), _rgt = new THREE.Vector3(), _upv = new THREE.Vector3();
+const _q = new THREE.Quaternion(), _e = new THREE.Euler();
+
+function yawPitchTo(from, to) {
+  const d = to.clone().sub(from).normalize();
+  return { yaw: Math.atan2(-d.x, -d.z), pitch: Math.asin(clamp(d.y, -1, 1)) };
+}
+function shortAngle(a, b) { let d = (b - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; }
+
+function flyTo(pos, yaw, pitch, dur, orbit) {
+  RIG.tween = {
+    t: 0, dur,
+    p0: RIG.pos.clone(), p1: pos.clone(),
+    y0: RIG.yaw, dy: shortAngle(RIG.yaw, yaw),
+    q0: RIG.pitch, dp: pitch - RIG.pitch,
+    orbit: orbit || null,
+  };
+  RIG.vel.set(0, 0, 0);
+  /* parallax authority is surrendered so the landing pose is exact, and is
+     handed back only when the viewer's own hand next moves. */
+  RIG.gain = 0; RIG.gainLock = true; RIG.orbit = null;
+}
+
+function presetPose(i) {
+  const sw = SWIRLS[0].V;
+  switch (i) {
+    case 0: return { p: new THREE.Vector3(0, 0, 0), y: 0, pi: 0 };
+    case 1: {                                  // among the rooftops, looking up
+      const h = LANDMARKS.rooftop || new THREE.Vector3(0, -30, -130);
+      const p = h.clone(); p.y += 6; p.z += 16; p.x += 6;
+      const t = yawPitchTo(p, sw.c);
+      return { p, y: t.yaw, pi: t.pitch };
+    }
+    case 2: {                                  // circling the crown of the cypress
+      const c = LANDMARKS.cypressCrown || new THREE.Vector3(-22, 18, -62);
+      const p = c.clone().add(new THREE.Vector3(19, 6, 21));
+      const t = yawPitchTo(p, c);
+      return { p, y: t.yaw, pi: t.pitch, orbit: { c: c.clone(), r: 27, s: 0.10, y: 6 } };
+    }
+    case 3: {                                  // alongside the moon
+      const m = MOON.world;
+      const p = m.clone().add(new THREE.Vector3(-MOON.wr * 3.0, -MOON.wr * 1.1, MOON.wr * 3.4));
+      const t = yawPitchTo(p, m);
+      return { p, y: t.yaw, pi: t.pitch };
+    }
+    case 4: {                                  // deep sky, looking back at the town
+      const p = new THREE.Vector3(190, 265, -1060);
+      const t = yawPitchTo(p, LANDMARKS.villageCentre || new THREE.Vector3(0, -30, -130));
+      return { p, y: t.yaw, pi: t.pitch };
+    }
+    case 5: {                                  // inside the heart of the great spiral
+      const p = sw.c.clone().addScaledVector(sw.axis, -sw.R * 0.55);
+      const t = yawPitchTo(p, sw.c.clone().addScaledVector(sw.axis, sw.R * 4));
+      return { p, y: t.yaw, pi: t.pitch, orbit: { c: sw.c.clone(), r: sw.R * 0.42, s: 0.055, y: 0, axis: sw.axis.clone() } };
+    }
+  }
+}
+function goPreset(i) {
+  const P = presetPose(i);
+  flyTo(P.p, P.y, P.pi, i === 0 ? 2.6 : 2.2, P.orbit);
+  document.querySelectorAll('#gPre .dot').forEach(b => b.classList.toggle('on', +b.dataset.pre === i));
+}
+
+/* ── input ──────────────────────────────────────────────────────────────── */
+const cv = renderer.domElement;
+function touched() { RIG.idle = 0; RIG.interacted = true; if (RIG.gain < 1) RIG.gain = Math.max(RIG.gain, 0.001); }
+
+addEventListener('pointermove', e => {
+  RIG.tmx = (e.clientX / innerWidth) * 2 - 1;
+  RIG.tmy = (e.clientY / innerHeight) * 2 - 1;
+  if (RIG.drag) {
+    const dx = e.clientX - RIG.lx, dy = e.clientY - RIG.ly;
+    RIG.lx = e.clientX; RIG.ly = e.clientY;
+    RIG.yaw -= dx * 0.0030; RIG.pitch = clamp(RIG.pitch - dy * 0.0028, -1.45, 1.45);
+    RIG.tween = null; RIG.orbit = null;
+  }
+  touched();
+  const near = e.clientY > innerHeight * 0.80;
+  ui.classList.toggle('show', near && !photo);
+  hint.classList.toggle('show', !near && RIG.interacted && !photo);
+});
+cv.addEventListener('pointerdown', e => { RIG.drag = true; RIG.lx = e.clientX; RIG.ly = e.clientY; cv.setPointerCapture(e.pointerId); touched(); });
+addEventListener('pointerup', e => { RIG.drag = false; try { cv.releasePointerCapture(e.pointerId); } catch (_) {} });
+addEventListener('wheel', e => {
+  e.preventDefault();
+  const s = clamp(-e.deltaY, -260, 260) * 0.055 * RIG.speed;
+  camForward(_fwd);
+  RIG.vel.addScaledVector(_fwd, s);
+  RIG.tween = null; RIG.orbit = null; RIG.gainLock = false; touched();
+}, { passive: false });
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (k >= '1' && k <= '6') { goPreset(+k - 1); return; }
+  if (k === 'r' || k === ' ') { e.preventDefault(); goPreset(0); return; }
+  if (k === 'p') { togglePhoto(); return; }
+  if (k === 'escape' && photo) { togglePhoto(); return; }
+  RIG.keys.add(k); touched();
+  if ('wasdqe'.includes(k) || k.startsWith('arrow')) { RIG.tween = null; RIG.orbit = null; RIG.gainLock = false; e.preventDefault(); }
+});
+addEventListener('keyup', e => RIG.keys.delete(e.key.toLowerCase()));
+addEventListener('contextmenu', e => e.preventDefault());
+
+function camForward(out) { return out.set(0, 0, -1).applyQuaternion(camera.quaternion); }
+
+function updateRig(dt) {
+  RIG.idle += dt;
+
+  if (RIG.tween) {
+    const T = RIG.tween;
+    T.t += dt;
+    const k = easeIO(clamp(T.t / T.dur, 0, 1));
+    RIG.pos.lerpVectors(T.p0, T.p1, k);
+    RIG.yaw = T.y0 + T.dy * k;
+    RIG.pitch = T.q0 + T.dp * k;
+    RIG.roll = 0;
+    if (T.t >= T.dur) {
+      RIG.orbit = T.orbit; RIG.tween = null;
+      RIG.lockMx = RIG.tmx; RIG.lockMy = RIG.tmy;
+    }
+  } else {
+    /* thrust */
+    const K = RIG.keys;
+    let fw = 0, sd = 0, vt = 0;
+    if (K.has('w') || K.has('arrowup')) fw += 1;
+    if (K.has('s') || K.has('arrowdown')) fw -= 1;
+    if (K.has('d') || K.has('arrowright')) sd += 1;
+    if (K.has('a') || K.has('arrowleft')) sd -= 1;
+    if (K.has('e')) vt += 1;
+    if (K.has('q')) vt -= 1;
+    const boost = K.has('shift') ? 3.2 : 1;
+    if (fw || sd || vt) {
+      camForward(_fwd);
+      _rgt.set(1, 0, 0).applyQuaternion(camera.quaternion);
+      _upv.set(0, 1, 0);
+      const a = 42 * RIG.speed * boost * dt;
+      RIG.vel.addScaledVector(_fwd, fw * a).addScaledVector(_rgt, sd * a * 0.7).addScaledVector(_upv, vt * a * 0.6);
+      RIG.orbit = null;
+    }
+
+    if (RIG.orbit) {
+      /* effortless circling of a chosen landmark */
+      const O = RIG.orbit;
+      O.a = (O.a || Math.atan2(RIG.pos.z - O.c.z, RIG.pos.x - O.c.x)) + O.s * dt;
+      const tgt = new THREE.Vector3(O.c.x + Math.cos(O.a) * O.r, O.c.y + (O.y || 0), O.c.z + Math.sin(O.a) * O.r);
+      RIG.pos.lerp(tgt, 1 - Math.exp(-1.6 * dt));
+      const t = yawPitchTo(RIG.pos, O.c);
+      RIG.yaw += shortAngle(RIG.yaw, t.yaw) * (1 - Math.exp(-2.2 * dt));
+      RIG.pitch += (t.pitch - RIG.pitch) * (1 - Math.exp(-2.2 * dt));
+    } else if (RIG.interacted && !RIG.gainLock && RIG.idle > 6) {
+      /* hands off: the slow drift of someone falling gently into the sky */
+      const g = sstep(6, 11, RIG.idle);
+      camForward(_fwd);
+      RIG.vel.addScaledVector(_fwd, 2.4 * RIG.speed * g * dt);
+      RIG.yaw += Math.sin(clock * 0.055) * 0.0045 * g;
+      RIG.pitch += Math.sin(clock * 0.041 + 1.3) * 0.0026 * g;
+    }
+
+    RIG.pos.addScaledVector(RIG.vel, dt);
+    RIG.vel.multiplyScalar(Math.exp(-0.62 * dt));
+    if (RIG.vel.lengthSq() < 1e-6) RIG.vel.set(0, 0, 0);
+  }
+
+  /* the parallax that gives the painting away */
+  if (RIG.tween) { RIG.gain = 0; }
+  else if (RIG.gainLock) {
+    if (Math.abs(RIG.tmx - RIG.lockMx) + Math.abs(RIG.tmy - RIG.lockMy) > 0.005) RIG.gainLock = false;
+    RIG.mx = RIG.tmx; RIG.my = RIG.tmy;
+  } else if (RIG.interacted) RIG.gain = Math.min(1, RIG.gain + dt * 0.85);
+
+  const lag = 1 - Math.exp(-3.4 * dt);
+  RIG.mx += (RIG.tmx - RIG.mx) * lag;
+  RIG.my += (RIG.tmy - RIG.my) * lag;
+  const g = RIG.gain;
+  const near = Math.min(1, 40 / Math.max(RIG.pos.length(), 40));
+  const px = -RIG.mx * 2.6 * g * near, py = RIG.my * 1.9 * g * near;
+  const ox = -RIG.mx * 0.030 * g, oy = RIG.my * 0.022 * g;
+
+  if (!RIG.tween)
+    RIG.roll += (clamp(-RIG.vel.dot(_rgt.set(1, 0, 0).applyQuaternion(camera.quaternion)) * 0.004, -0.09, 0.09) - RIG.roll) * (1 - Math.exp(-2.0 * dt));
+
+  _e.set(RIG.pitch + oy, RIG.yaw + ox, RIG.roll, 'YXZ');
+  camera.quaternion.setFromEuler(_e);
+  _rgt.set(1, 0, 0).applyQuaternion(camera.quaternion);
+  _upv.set(0, 1, 0).applyQuaternion(camera.quaternion);
+  camera.position.copy(RIG.pos).addScaledVector(_rgt, px).addScaledVector(_upv, py);
+  camera.updateMatrixWorld();
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   13.  THE CONTROLS THE PAINTING WILL TOLERATE
+   ══════════════════════════════════════════════════════════════════════════ */
+
+const ui = document.getElementById('ui');
+const hint = document.getElementById('hint');
+let photo = false;
+function togglePhoto() {
+  photo = !photo;
+  document.body.classList.toggle('photo', photo);
+  ui.classList.toggle('hide', photo);
+  hint.classList.toggle('show', false);
+  document.getElementById('bPhoto').classList.toggle('on', photo);
+}
+document.getElementById('gFlow').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  SHARED.uFlow.value = +b.dataset.flow;
+  [...e.currentTarget.children].forEach(c => c.classList.toggle('on', c === b));
+});
+document.getElementById('gPre').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  goPreset(+b.dataset.pre);
+});
+document.getElementById('spd').addEventListener('input', e => { RIG.speed = +e.target.value; });
+document.getElementById('bReset').addEventListener('click', () => goPreset(0));
+document.getElementById('bPhoto').addEventListener('click', togglePhoto);
+document.getElementById('qual').addEventListener('change', e => {
+  qIdx = +e.target.value; QUAL = QUALITY[qIdx];
+  makeComposer(QUAL.msaa);
+  buildWorld();
+});
+ui.addEventListener('pointerenter', () => ui.classList.add('show'));
+ui.addEventListener('pointerleave', () => { if (!photo) ui.classList.remove('show'); });
+
+/* ══════════════════════════════════════════════════════════════════════════
+   14.  RESIZE — the canvas rectangle is always fully contained, so the
+   composition of frame one survives every aspect ratio.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+function onResize() {
+  const w = innerWidth, h = innerHeight, a = w / h;
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, QUAL.dpr, 2));
+  renderer.setSize(w, h);
+  camera.aspect = a;
+  camera.fov = a >= PAINT_ASPECT ? FOV_V : 2 * Math.atan((W0 / 2) / (D0 * a)) * 180 / Math.PI;
+  camera.updateProjectionMatrix();
+  SHARED.uPx.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
+  composer.setSize(w, h);
+  bloom.setSize(w, h);
+}
+addEventListener('resize', onResize);
+
+/* ══════════════════════════════════════════════════════════════════════════
+   15.  THE LOOP
+   ══════════════════════════════════════════════════════════════════════════ */
+
+let clock = 0, last = performance.now(), booted = false;
+const _fw2 = new THREE.Vector3();
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  clock += dt;
+
+  updateRig(dt);
+  SHARED.uTime.value = clock;
+  SHARED.uFlowT.value += dt * SHARED.uFlow.value;   // never snaps when flow changes
+  SHARED.uCam.value.copy(camera.position);
+  grainPass.uniforms.uTime.value = clock;
+
+  if (deepShells) deepShells.update(camera.position, camForward(_fw2), camera);
+
+  composer.render();
+
+  if (!booted) {
+    booted = true;
+    document.getElementById('boot').classList.add('gone');
+    setTimeout(() => { const b = document.getElementById('boot'); if (b) b.remove(); }, 1400);
+  }
+}
+
+/* a small window onto the rig, for tuning the composition */
+window.__dbg = () => ({
+  pos: RIG.pos.toArray().map(v => +v.toFixed(3)),
+  yaw: +RIG.yaw.toFixed(4), pitch: +RIG.pitch.toFixed(4), roll: +RIG.roll.toFixed(4),
+  camPos: camera.position.toArray().map(v => +v.toFixed(4)),
+  quat: camera.quaternion.toArray().map(v => +v.toFixed(5)),
+  fov: +camera.fov.toFixed(3), gain: +RIG.gain.toFixed(3),
+  deepVisible: deepShells ? deepShells.copies.filter(c => c.meshes.some(m => m && m.visible)).length : -1,
+});
+
+/* build after one paint so the spinner is actually seen */
+onResize();
+requestAnimationFrame(() => setTimeout(() => {
+  buildWorld();
+  last = performance.now();
+  requestAnimationFrame(frame);
+}, 30));
+</script>
