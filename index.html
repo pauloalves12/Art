@@ -174,15 +174,17 @@ function mixc(out, a, b, t) { out.r = a.r + (b.r - a.r) * t; out.g = a.g + (b.g 
 
 /* the ridge where the Alpilles cut the sky */
 function hillTop(u) {
-  return 0.300 + 0.052 * Math.sin(u * 2.6 + 0.55)
-               + 0.030 * Math.sin(u * 6.1 + 2.20)
-               + 0.015 * Math.sin(u * 11.3 + 0.90);
+  const uu = clamp(u, -0.30, 1.30);
+  return 0.202 + 0.205 * uu
+               + 0.020 * Math.sin(uu * 5.4 + 0.90)
+               + 0.011 * Math.sin(uu * 11.7 + 2.10)
+               + 0.006 * Math.sin(uu * 21.0);
 }
 
 /* the flame cypress on the left edge, and its smaller companion */
 const CYP_PROFILE = [
-  [0.00, 0.040], [0.08, 0.062], [0.18, 0.077], [0.30, 0.080], [0.42, 0.072],
-  [0.54, 0.059], [0.66, 0.045], [0.78, 0.031], [0.88, 0.019], [0.95, 0.010], [1.00, 0.003],
+  [0.00, 0.158], [0.08, 0.151], [0.18, 0.128], [0.28, 0.101], [0.37, 0.076],
+  [0.47, 0.053], [0.61, 0.031], [0.75, 0.018], [0.89, 0.010], [1.00, 0.003],
 ];
 function profileAt(tab, t) {
   t = clamp(t, 0, 1);
@@ -195,10 +197,15 @@ function profileAt(tab, t) {
   return tab[tab.length - 1][1];
 }
 const CYPRESS = [
-  { u: 0.118, v0: -0.06, v1: 0.975, w: 1.00, depth: 62, sway: 1.00 },
-  { u: 0.238, v0: -0.06, v1: 0.520, w: 0.42, depth: 52, sway: 1.40 },
+  { u: 0.262, v0: -0.08, v1: 0.965, w: 1.00, depth: 62, sway: 1.00 },  // the spire
+  { u: 0.360, v0: -0.08, v1: 0.435, w: 0.55, depth: 56, sway: 1.32 },  // its second flame
 ];
-function cypressAxisU(c, t) { return c.u + 0.030 * c.w * Math.sin(t * 3.4 + 0.6) + 0.013 * c.w * Math.sin(t * 8.1 + 2.1); }
+/* the flame leans left as it climbs, and wavers doing it */
+function cypressAxisU(c, t) {
+  return c.u - 0.062 * c.w * Math.pow(t, 1.25)
+             + 0.020 * c.w * Math.sin(t * 3.4)
+             + 0.009 * c.w * Math.sin(t * 8.3);
+}
 function cypressHalfW(c, t) {
   const lobe = 1 + 0.20 * Math.sin(t * 15.0 + c.u * 30.0) + 0.11 * Math.sin(t * 27.0 + 1.7);
   return profileAt(CYP_PROFILE, t) * c.w * lobe;
@@ -206,28 +213,28 @@ function cypressHalfW(c, t) {
 
 /* the eleven stars, and the burning crescent */
 const STARS = [
-  { u: 0.100, v: 0.782, r: 0.034, i: 1.05, d: 205 },
-  { u: 0.222, v: 0.892, r: 0.030, i: 0.98, d: 240 },
-  { u: 0.048, v: 0.612, r: 0.021, i: 0.78, d: 285 },
-  { u: 0.330, v: 0.922, r: 0.023, i: 0.84, d: 320 },
-  { u: 0.468, v: 0.934, r: 0.020, i: 0.76, d: 355 },
-  { u: 0.638, v: 0.900, r: 0.026, i: 0.92, d: 262 },
-  { u: 0.766, v: 0.786, r: 0.022, i: 0.82, d: 300 },
-  { u: 0.742, v: 0.545, r: 0.049, i: 1.35, d: 158 },   // the morning star
-  { u: 0.938, v: 0.578, r: 0.026, i: 0.90, d: 228 },
-  { u: 0.962, v: 0.392, r: 0.022, i: 0.80, d: 340 },
-  { u: 0.572, v: 0.452, r: 0.019, i: 0.72, d: 372 },
+  { u: 0.102, v: 0.956, r: 0.014, i: 0.92, d: 300 },
+  { u: 0.223, v: 0.960, r: 0.007, i: 0.62, d: 355 },
+  { u: 0.344, v: 0.959, r: 0.009, i: 0.68, d: 335 },
+  { u: 0.410, v: 0.933, r: 0.012, i: 0.80, d: 318 },
+  { u: 0.609, v: 0.913, r: 0.016, i: 0.95, d: 262 },
+  { u: 0.234, v: 0.837, r: 0.019, i: 1.02, d: 240 },
+  { u: 0.699, v: 0.771, r: 0.017, i: 0.96, d: 252 },
+  { u: 0.328, v: 0.674, r: 0.010, i: 0.72, d: 330 },
+  { u: 0.045, v: 0.554, r: 0.009, i: 0.68, d: 345 },
+  { u: 0.125, v: 0.523, r: 0.015, i: 0.88, d: 268 },
+  { u: 0.353, v: 0.472, r: 0.034, i: 1.52, d: 158 },   // the morning star
 ];
-const MOON = { u: 0.888, v: 0.842, r: 0.066, i: 1.50, d: 268 };
+const MOON = { u: 0.906, v: 0.834, r: 0.070, i: 1.50, d: 268 };
 
 /* the double spiral that commands the centre of the sky */
 const SWIRLS = [
-  { u: 0.437, v: 0.638, d: 182, om:  0.1150, R: 64, tilt:  0.36, arms: 2.2, pitch: 3.4, mass: 1.00 },
-  { u: 0.619, v: 0.671, d: 208, om: -0.0960, R: 56, tilt: -0.30, arms: 2.0, pitch: 3.9, mass: 0.92 },
-  { u: 0.523, v: 0.606, d: 300, om:  0.0300, R: 168, tilt: 0.12, arms: 1.4, pitch: 2.2, mass: 0.55 },
-  { u: 0.300, v: 0.760, d: 250, om:  0.0480, R: 58, tilt: 0.22, arms: 1.8, pitch: 3.0, mass: 0.34 },
-  { u: 0.862, v: 0.740, d: 232, om: -0.0520, R: 54, tilt: -0.18, arms: 1.7, pitch: 3.2, mass: 0.30 },
-  { u: 0.170, v: 0.470, d: 268, om:  0.0360, R: 46, tilt: 0.26, arms: 1.5, pitch: 2.6, mass: 0.22 },
+  { u: 0.461, v: 0.655, d: 182, om:  0.1150, R: 26, tilt:  0.36, arms: 2.0, pitch: 2.4, mass: 1.15 },
+  { u: 0.668, v: 0.516, d: 208, om: -0.0960, R: 19, tilt: -0.30, arms: 2.0, pitch: 2.7, mass: 0.95 },
+  { u: 0.560, v: 0.600, d: 300, om:  0.0260, R: 150, tilt: 0.12, arms: 1.3, pitch: 2.0, mass: 0.34 },
+  { u: 0.300, v: 0.790, d: 250, om:  0.0420, R: 34, tilt: 0.22, arms: 1.7, pitch: 3.0, mass: 0.20 },
+  { u: 0.845, v: 0.640, d: 232, om: -0.0460, R: 30, tilt: -0.18, arms: 1.6, pitch: 3.2, mass: 0.18 },
+  { u: 0.170, v: 0.660, d: 268, om:  0.0340, R: 28, tilt: 0.26, arms: 1.5, pitch: 2.6, mass: 0.16 },
 ];
 
 /* ── painting-space → world ray ─────────────────────────────────────────── */
@@ -268,16 +275,20 @@ function skyFieldAt(u, v) {
     const rP = s.R / frameH(s.d);
     const du = (u - s.u) * PAINT_ASPECT, dv = v - s.v;
     const r = Math.hypot(du, dv) + 1e-4;
-    const w = Math.exp(-Math.pow(r / rP, 1.7));
-    if (w < 0.006) continue;
+    const w = 1 / (1 + Math.pow(r / rP, 3.0));
+    if (w < 0.010) continue;
     const th = Math.atan2(dv, du);
     const a = Math.sin(s.arms * th - s.pitch * Math.log(r / rP + 0.14) + s.u * 7.0);
-    light += w * s.mass * (0.06 + 0.94 * sstep(-0.10, 0.92, a));
+    light += w * s.mass * (0.03 + 0.97 * sstep(-0.05, 0.78, a));
   }
   /* the sky rivers: a long horizontal weave between the stars */
   const riv = 0.5 + 0.5 * Math.sin(v * 20.0 + Math.sin(u * 4.3 + 0.7) * 2.2 + Math.cos(v * 6.4) * 0.9);
   const rivMask = sstep(0.30, 0.44, v) * (0.42 + 0.58 * sstep(0.60, 0.99, v));
   light += 0.34 * rivMask * Math.pow(riv, 3.0);
+  /* the great sweeping currents over the hills on the right */
+  const sweep = 0.5 + 0.5 * Math.sin(v * 12.5 - u * 4.2 + Math.sin(u * 2.2) * 2.0 + 1.2);
+  light += 0.40 * sstep(0.26, 0.50, v) * sstep(0.98, 0.58, v)
+                * sstep(0.30, 0.68, u) * Math.pow(sweep, 2.2);
   /* the fine ribbing the loaded brush leaves even in the open night */
   const weave = 0.5 + 0.5 * Math.sin(v * 47.0 + Math.sin(u * 7.4 + 1.1) * 3.1 + Math.cos(v * 11.0) * 1.2);
   light += 0.20 * Math.pow(weave, 2.6);
@@ -295,10 +306,10 @@ function skyFieldAt(u, v) {
   for (let i = 0; i < STARS.length; i++) {
     const st = STARS[i];
     const dr = Math.hypot((u - st.u) * PAINT_ASPECT, v - st.v) / st.r;
-    if (dr > 3.1) continue;
+    if (dr > 2.6) continue;
     const core = Math.exp(-dr * dr * 2.3);
-    const ring = 0.5 + 0.5 * Math.cos(dr * 2.9 - 0.5);
-    const halo = Math.exp(-dr * 1.25) * ring;
+    const ring = 0.5 + 0.5 * Math.cos(dr * 3.6 - 0.5);
+    const halo = Math.exp(-dr * 1.55) * ring;
     const amt = clamp(st.i * (core * 1.30 + halo * 0.58), 0, 1.6);
     if (amt < 0.004) continue;
     mixc(_sc, _sc, PAL.ochre,    clamp(amt * 0.90, 0, 1));
@@ -315,16 +326,16 @@ function skyFieldAt(u, v) {
     /* the halo belongs OUTSIDE the disc — let it bleed inward and it fills
        the crescent's own bite with ochre and the shape disappears */
     if (d1 > 1.0) {
-      const ring = 0.5 + 0.5 * Math.cos((d1 - 1.0) * 3.0 + 0.5);
-      const halo = Math.exp(-(d1 - 1.0) * 1.30) * ring * MOON.i * 0.55;
+      const ring = 0.5 + 0.5 * Math.cos((d1 - 1.0) * 11.0 + 0.5);
+      const halo = Math.exp(-(d1 - 1.0) * 5.20) * ring * MOON.i * 0.55;
       mixc(_sc, _sc, PAL.ochre, clamp(halo * 0.9, 0, 1));
       mixc(_sc, _sc, PAL.chrome, clamp(halo * 0.5, 0, 1));
       glow += halo * 0.38;
     } else if (d2 < 1.0) {
-      /* inside the bite the night keeps its own colour, only warmed a little */
-      mixc(_sc, _sc, PAL.cobalt, 0.30);
-      mixc(_sc, _sc, PAL.ochre, 0.07);
-      glow += 0.05;
+      /* the bite is a hole of night — it is the only thing that makes the
+         crescent a crescent rather than a disc of yellow */
+      mixc(_sc, PAL.nightBlue, PAL.cobalt, 0.34);
+      glow += 0.02;
     }
     if (d1 < 1.0 && d2 > 1.0) {
       const edge = clamp(Math.min(1 - d1, d2 - 1) * 4.0, 0, 1);
@@ -356,8 +367,9 @@ function earthFieldAt(u, s) {
   mixc(_sc, _sc, PAL.mtnLt, Math.pow(band, 3.0) * (0.13 + 0.26 * far));
   mixc(_sc, _sc, PAL.wheatLt, Math.pow(band, 3.6) * (1 - far) * 0.28);
   mixc(_sc, _sc, PAL.hillGreen, Math.pow(1 - ridge, 2.4) * 0.34 * (1 - far));
-  mixc(_sc, _sc, PAL.nightDeep, 0.16 + 0.14 * far);
-  _sc.multiplyScalar(0.52 + 0.42 * mot);
+  mixc(_sc, _sc, PAL.hillDeep, 0.20 + 0.16 * (1 - far));
+  mixc(_sc, _sc, PAL.nightDeep, 0.22 + 0.14 * far);
+  _sc.multiplyScalar(0.44 + 0.38 * mot);
   return _sc;
 }
 
@@ -477,12 +489,12 @@ void main(){
 
 #ifdef KIND_CYPRESS
   p = iPos; T = iDir; upv = iUp;
-  float hgt = iB.w;
-  float amp = pow(hgt,2.05) * 3.6 * uFlow;
-  float t2  = uTime*0.40 + seed*24.0;
+  float hgt = iB.w;                 /* 0 root → 1 tip */
+  float amp = iA.w * uFlow;         /* swing in world units, set from the trunk */
+  float t2  = uTime*0.40 + hgt*2.6 + seed*1.15;   /* one wave travelling upward */
   vec3 lick = vec3(sin(t2) + 0.46*sin(t2*2.31+1.1), 0.28*sin(t2*1.7+2.0), 0.78*cos(t2*0.87+0.6));
   p += lick*amp;
-  T = normalize(T + lick*0.20*pow(hgt,1.4));
+  T = normalize(T + lick*0.26*pow(hgt,1.4));
 #endif
 
 #ifdef KIND_SMOKE
@@ -496,7 +508,7 @@ void main(){
   p.z += cos(tau*0.43 + seed*22.0)*rise*0.28;
   T = normalize(vec3(sin(tau*0.55+seed*40.0)*0.55, 1.0, cos(tau*0.43+seed*22.0)*0.45));
   upv = iUp;
-  len *= 1.0 + rise*0.030;  wid *= 1.0 + rise*0.055;
+  len *= 1.0 + rise*0.012;  wid *= 1.0 + rise*0.022;
   grow *= 1.0/(1.0 + rise*0.012);
 #endif
 
@@ -769,6 +781,8 @@ function makeVortex(u, v, d, om, R, tilt, w) {
   return V;
 }
 SWIRLS.forEach(s => { s.V = makeVortex(s.u, s.v, s.d, s.om, s.R, s.tilt, 1.0 + s.mass * 1.6); });
+STARS.forEach(s => { s.r0 = 1.15; s.rs = 0.32; });
+MOON.r0 = 1.03; MOON.rs = 0.075;
 STARS.forEach((s, i) => {
   s.world = atUV(s.u, s.v, s.d);
   s.wr = s.r * frameH(s.d);
@@ -892,7 +906,7 @@ function buildSky(group, n) {
       const body = rnd() < 0.16 ? MOON : STARS[(rnd() * STARS.length) | 0];
       const V = body.V;
       ring = 1 + Math.floor(rnd() * 4);
-      const rad = body.wr * (1.55 + ring * 0.55) * (1 + (rnd() - 0.5) * 0.075);
+      const rad = body.wr * (body.r0 + ring * body.rs) * (1 + (rnd() - 0.5) * 0.065);
       const th = rnd() * TAU;
       const h = (rnd() - 0.5) * body.wr * 0.85;
       _p.copy(V.c).addScaledVector(V.e1, Math.cos(th) * rad)
@@ -904,7 +918,7 @@ function buildSky(group, n) {
       /* ── flecks of chrome yellow shed into the dark ─────────────────── */
       const body = rnd() < 0.18 ? MOON : STARS[(rnd() * STARS.length) | 0];
       const V = body.V;
-      const rad = body.wr * (1.75 + Math.pow(rnd(), 0.7) * 2.2);
+      const rad = body.wr * (body.r0 + Math.pow(rnd(), 0.7) * body.rs * 4.0);
       const th = rnd() * TAU, h = (rnd() - 0.5) * body.wr * 1.6;
       _p.copy(V.c).addScaledVector(V.e1, Math.cos(th) * rad)
                   .addScaledVector(V.e2, Math.sin(th) * rad)
@@ -976,7 +990,7 @@ function buildSky(group, n) {
   const crescent = new StrokeBuf(Math.ceil(n * 0.055) + 4000);
   {
     const V = MOON.V, R = MOON.wr;
-    const want = Math.ceil(n * 0.022) + 1500;
+    const want = Math.ceil(n * 0.030) + 2200;
     for (let k = 0, guard = 0; k < want && guard < want * 12; guard++) {
       const x = (rnd() * 2 - 1) * 1.02, y = (rnd() * 2 - 1) * 1.02;
       const d1 = Math.hypot(x, y);
@@ -994,7 +1008,7 @@ function buildSky(group, n) {
       mixc(_col, _col, PAL.chromeLt, Math.pow(edge, 1.8) * 0.45 * rnd());
       const len = R * (0.16 + 0.16 * rnd()), wid = len * (0.26 + 0.18 * rnd());
       crescent.push(_p, _d, _u, _col, len, wid, rnd(),
-                    1.15 + 0.85 * edge, rnd(), (rnd() - 0.5) * 0.5,
+                    1.55 + 0.95 * edge, rnd(), (rnd() - 0.5) * 0.5,
                     packVorts(SKY_VORT.indexOf(V), bestVorts(_p)), 1);
     }
   }
@@ -1261,10 +1275,13 @@ function surfAt(u, s, out) {
                               + 0.020 * (fbm2(u * 6.4 + 17, s * 9.1 + 43, 4) - 0.5));
     return out;
   }
-  const A = surfAt(u, 1.0, new THREE.Vector3());
-  const B = surfAt(u, 0.945, new THREE.Vector3());
-  const dir = A.clone().sub(B).normalize();
-  return out.copy(A).addScaledVector(dir, (s - 1) * 5200);
+  const e = clamp((s - 1) / 0.30, 0, 1);
+  let d = 900 * Math.pow(4.4, e);
+  d *= 1 + (1 - e) * (0.090 * (fbm2(u * 3.4 + 11, 1 * 5.4 + 3, 4) - 0.5)
+                    + 0.048 * (fbm2(u * 9.1 + 41, 1 * 13.0 + 7, 3) - 0.5));
+  atUV(u, ht * (1 - 0.13 * e), d, out);
+  out.y -= frameH(d) * 0.012 * e;
+  return out;
 }
 const U0 = -1.35, U1 = 2.35, S1 = 1.30;
 
@@ -1356,13 +1373,13 @@ function buildVillage(group, nStrokes, rnd) {
   const houses = [];
 
   /* lay the village out along the canvas, then lift it onto the land */
-  const CH = { u: 0.452, v: 0.170, w: 0.050, h: 0.052, spire: 0.398, church: true };
+  const CH = { u: 0.566, v: 0.186, w: 0.034, h: 0.038, spire: 0.360, church: true };
   const list = [CH];
   for (let i = 0; i < 36; i++) {
-    const u = 0.240 + rnd() * 0.570;
-    const v = 0.118 + rnd() * 0.112 + 0.026 * Math.sin(u * 9.0);
-    if (Math.abs(u - CH.u) < 0.042) continue;
-    list.push({ u, v, w: 0.021 + rnd() * 0.028, h: 0.016 + rnd() * 0.019 });
+    const u = 0.415 + rnd() * 0.455;
+    const v = 0.092 + rnd() * 0.108 + 0.024 * Math.sin(u * 9.0);
+    if (Math.abs(u - CH.u) < 0.040) continue;
+    list.push({ u, v, w: 0.016 + rnd() * 0.021, h: 0.013 + rnd() * 0.014 });
   }
 
   /* sized against one reference depth, then only partly compensated — so the
@@ -1388,7 +1405,7 @@ function buildVillage(group, nStrokes, rnd) {
   LANDMARKS.villageCentre = houses[0].P.clone();
   let bestR = 1e9;
   for (const h of houses) {
-    const dd = Math.abs(h.u - 0.545);
+    const dd = Math.abs(h.u - 0.680);
     if (!h.church && dd < bestR) { bestR = dd; LANDMARKS.rooftop = h.P.clone().setY(h.P.y + h.H * 1.6); }
   }
 
@@ -1397,7 +1414,8 @@ function buildVillage(group, nStrokes, rnd) {
     const hw = h.W / 2, hd = h.D / 2, hh = h.H;
     const eaves = hh, ridgeY = hh + (h.church ? h.H * 0.55 : h.H * 0.75);
     mixc(wallC, PAL.wall, PAL.wallLt, 0.20 + rnd() * 0.3);
-    mixc(roofC, PAL.roof, PAL.roofLt, 0.20 + rnd() * 0.35);
+    mixc(roofC, PAL.roof, PAL.roofLt, 0.10 + rnd() * 0.28);
+    mixc(roofC, roofC, PAL.nightBlue, 0.20 + rnd() * 0.22);
     if (h.church) mixc(wallC, wallC, PAL.steeple, 0.5);
 
     const corner = (sx, sy, sz) => {
@@ -1467,7 +1485,8 @@ function buildVillage(group, nStrokes, rnd) {
       }
       pos.addScaledVector(nrm, sz * 0.35);
       dir.applyAxisAngle(nrm, (rnd() - 0.5) * (roof ? 0.5 : 0.9)).normalize();
-      if (roof) mixc(_col, PAL.roof, PAL.roofLt, rnd() * 0.85);
+      if (roof) { mixc(_col, PAL.roof, PAL.roofLt, rnd() * 0.7);
+                  mixc(_col, _col, PAL.nightBlue, 0.18 + rnd() * 0.26); }
       else      mixc(_col, PAL.wall, PAL.wallLt, rnd() * 0.7);
       const j = 0.8 + rnd() * 0.45; _col.r *= j; _col.g *= j; _col.b *= j;
       dabs.push(pos, dir, nrm, _col, sz * (1.2 + rnd()), sz * (0.42 + rnd() * 0.4),
@@ -1488,23 +1507,23 @@ function buildVillage(group, nStrokes, rnd) {
                 rnd(), 1.35 + rnd() * 0.7, rnd(), 0, 0, 0);
     }
     /* chimney smoke, curling up in painted threads */
-    if (rnd() < 0.42) {
+    if (rnd() < 0.30) {
       const cp = h.P.clone().addScaledVector(h.ex, (rnd() - 0.5) * h.W * 0.5);
       cp.y += h.H * (h.church ? 1.6 : 1.8);
-      const n = 34;
+      const n = 14;
       for (let k = 0; k < n; k++) {
-        mixc(_col, PAL.smoke, PAL.hillBlue, rnd() * 0.6);
+        mixc(_col, PAL.smoke, PAL.nightBlue, 0.35 + rnd() * 0.5);
         _d.set((rnd() - 0.5) * 0.3, 1, (rnd() - 0.5) * 0.3).normalize();
         _u.set(0, 0, 1);
-        smoke.push(cp, _d, _u, _col, sz * (1.4 + rnd()), sz * (0.5 + rnd() * 0.5),
-                   rnd(), 0, rnd(), (rnd() - 0.5) * 0.7, 0, sz * (1.2 + rnd() * 1.6));
+        smoke.push(cp, _d, _u, _col, sz * (0.8 + rnd() * 0.6), sz * (0.28 + rnd() * 0.26),
+                   rnd(), 0, rnd(), (rnd() - 0.5) * 0.7, 0, sz * (0.30 + rnd() * 0.45));
       }
     }
   }
 
   group.add(Object.assign(new THREE.Mesh(mb.geom(), solidMaterial(0.14)), { frustumCulled: false }));
   addMesh(group, dabs.build(LOD.near), strokeMaterial({ kind: 'EARTH', bill: 0.34, far: 1400, fogD: 0.00082, glow: 1 }), 2);
-  addMesh(group, smoke.build(LOD.mid), strokeMaterial({ kind: 'SMOKE', bill: 0.6, far: 1400, life: 26, fogD: 0.00082 }), 2);
+  addMesh(group, smoke.build(LOD.mid), strokeMaterial({ kind: 'SMOKE', bill: 0.6, far: 1400, life: 20, fogD: 0.00082 }), 2);
 }
 
 /* ── the cypress: a tower of writhing black-green flame ─────────────────── */
@@ -1556,7 +1575,7 @@ function buildCypress(group, n) {
       _u.set(Math.cos(a), 0, Math.sin(a));
       _d.copy(nextP).sub(axisP).normalize();
       const tang = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a));
-      _d.addScaledVector(tang, 0.42 * (rnd() < 0.5 ? -1 : 1) * (0.5 + rnd()))
+      _d.addScaledVector(tang, 0.42 * (0.30 + 0.70 * (1 - t)) * (rnd() < 0.5 ? -1 : 1) * (0.5 + rnd()))
         .addScaledVector(_u, 0.14 * (rnd() - 0.2)).normalize();
       const edge = rr / Math.max(rad, 1e-3);
       mixc(_col, PAL.cypDark, PAL.cypMid, 0.10 + 0.62 * edge * (0.4 + 0.6 * rnd()));
@@ -1567,8 +1586,9 @@ function buildCypress(group, n) {
       const fh = frameH(cy.depth);
       const len = fh * (0.016 + 0.030 * Math.pow(rnd(), 1.2));
       const wid = len * (0.18 + 0.16 * rnd());
+      const swayAmp = (0.22 + 0.78 * t * t) * Math.max(rad * 0.42, fh * 0.0045) * cy.sway;
       const buf = rnd() < 0.68 ? bufs.near : bufs.mid;
-      buf.push(_p, _d, _u, _col, len, wid, rnd(), 0, rnd(), (rnd() - 0.5) * 0.9, 0, t * cy.sway);
+      buf.push(_p, _d, _u, _col, len, wid, rnd(), swayAmp, rnd(), (rnd() - 0.5) * 0.9, 0, t);
     }
     if (cy.w > 0.7) {
       atUV(cypressAxisU(cy, 0.86), lerp(cy.v0, cy.v1, 0.86), cy.depth, axisP);
@@ -1576,7 +1596,7 @@ function buildCypress(group, n) {
     }
   }
   group.add(Object.assign(new THREE.Mesh(mb.geom(), solidMaterial(0.10)), { frustumCulled: false }));
-  const co = { kind: 'CYPRESS', bill: 0.42, far: 1600, fogD: 0.00082 };
+  const co = { kind: 'CYPRESS', bill: 0.42, far: 1600, fogD: 0.00082, glow: 0 };
   addMesh(group, bufs.near.build(LOD.near), strokeMaterial({ ...co }), 2);
   addMesh(group, bufs.mid.build(LOD.mid),   strokeMaterial({ ...co }), 2);
 }
@@ -1688,8 +1708,8 @@ void main(){
 }`;
 function buildCores(group) {
   const items = [];
-  STARS.forEach((s, i) => items.push({ p: s.world, r: s.wr * 1.95, col: PAL.chrome, I: s.i * 0.42, seed: i * 0.137, kind: 0 }));
-  items.push({ p: MOON.world, r: MOON.wr * 2.30, col: PAL.amber, I: MOON.i * 0.34, seed: 0.71, kind: 1 });
+  STARS.forEach((s, i) => items.push({ p: s.world, r: s.wr * 2.30, col: PAL.chrome, I: s.i * 0.46, seed: i * 0.137, kind: 0 }));
+  items.push({ p: MOON.world, r: MOON.wr * 0.70, col: PAL.amber, I: MOON.i * 0.12, seed: 0.71, kind: 1 });
   const n = items.length;
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0], 3));
